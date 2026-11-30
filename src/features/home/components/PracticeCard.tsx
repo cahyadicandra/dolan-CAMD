@@ -1,7 +1,7 @@
 import React from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
-import { Colors, Radius, Shadows, Spacing } from '../../constants/theme';
-import { PracticeModule } from '../../types';
+import { Colors, Radius, Shadows, Spacing } from '../../../constants/theme';
+import { PracticeModule } from '../../../types';
 
 interface PracticeCardProps {
   item: PracticeModule;
