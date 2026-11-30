@@ -27,7 +27,7 @@ const INITIAL_BOTS: BotPlayer[] = [
 
 export class SpeedMockScenario {
   private listeners: Map<string, Set<EventHandler>> = new Map();
-  private timers: NodeJS.Timeout[] = [];
+  private timers: ReturnType<typeof setTimeout>[] = [];
   private currentQuestionIdx = 0;
   private currentRoom: Room | null = null;
   private me: Player | null = null;

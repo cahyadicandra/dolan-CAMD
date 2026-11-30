@@ -1,8 +1,8 @@
 import React from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { Colors, Radius, Spacing } from '../../../src/constants/theme';
-import { AnswerKey, LiveAnswerResult } from '../../../src/types/speed';
+import { Colors, Radius, Spacing } from '../../../constants/theme';
+import { AnswerKey, LiveAnswerResult } from '../../../types/speed';
 
 export interface ResultCardProps {
   result: LiveAnswerResult;

@@ -1,8 +1,8 @@
 import React from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
-import { AnswerOptionCard } from '../../../src/components/ui/AnswerOptionCard';
-import { Colors, Radius, Spacing } from '../../../src/constants/theme';
-import { AnswerKey, AnswerOption } from '../../../src/types/speed';
+import { AnswerOptionCard } from '../../../components/ui/AnswerOptionCard';
+import { Colors, Radius, Spacing } from '../../../constants/theme';
+import { AnswerKey, AnswerOption } from '../../../types/speed';
 
 export type QuestionViewProps = {
   question: {
