@@ -1,28 +1,66 @@
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
-import { Colors, Radius, Shadows, Spacing } from '../../constants/theme';
+import { Colors, Radius, Shadows, Spacing } from '../../../constants/theme';
 
 interface StatCardProps {
   label: string;
   value: string;
+  numericValue?: number;
+  formatValue?: (n: number) => string;
   caption: string;
   accentColor: string;
+  captionColor?: string;
   progress?: number;
 }
 
 export function StatCard({
   label,
   value,
+  numericValue,
+  formatValue,
   caption,
   accentColor,
+  captionColor,
   progress = 0.7,
 }: StatCardProps) {
+  const [animatedValue, setAnimatedValue] = useState(() =>
+    numericValue !== undefined && formatValue ? formatValue(0) : value,
+  );
+
+  useEffect(() => {
+    if (numericValue === undefined || !formatValue) {
+      return;
+    }
+
+    const durationMs = 550;
+    const startTime = Date.now();
+    let frameId: number;
+
+    const tick = () => {
+      const elapsed = Date.now() - startTime;
+      const t = Math.min(1, elapsed / durationMs);
+      const eased = 1 - Math.pow(1 - t, 3);
+      const current = Math.round(numericValue * eased);
+      setAnimatedValue(formatValue(current));
+
+      if (t < 1) {
+        frameId = requestAnimationFrame(tick);
+      }
+    };
+
+    frameId = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(frameId);
+  }, [formatValue, numericValue]);
+
+  const displayValue =
+    numericValue !== undefined && formatValue ? animatedValue : value;
+
   return (
     <View style={styles.card}>
       <Text style={styles.label} numberOfLines={1}>
         {label}
       </Text>
-      <Text style={styles.value}>{value}</Text>
+      <Text style={styles.value}>{displayValue}</Text>
       <View style={styles.barTrack}>
         <View
           style={[
@@ -34,7 +72,10 @@ export function StatCard({
           ]}
         />
       </View>
-      <Text style={[styles.caption, { color: accentColor }]} numberOfLines={1}>
+      <Text
+        style={[styles.caption, { color: captionColor ?? accentColor }]}
+        numberOfLines={1}
+      >
         {caption}
       </Text>
     </View>
