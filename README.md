@@ -2,7 +2,7 @@
 
 Aplikasi pembelajaran interaktif berbasis **Expo (React Native + TypeScript + Expo Router)** yang menggabungkan latihan mandiri dan mode kuis kelas secara real-time (**ASALink Arena**).
 
-> *Main sambil mikir — Dikembangkan oleh Pendidikan Teknologi Informasi, Universitas Nurul Heda*
+> *Main sambil mikir — Dikembangkan oleh Pendidikan Teknologi Informasi, Universitas Nurul Huda*
 
 ## Struktur Project
 
