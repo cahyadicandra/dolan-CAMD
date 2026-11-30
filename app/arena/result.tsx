@@ -1,112 +1,97 @@
-import { Ionicons } from '@expo/vector-icons';
+import React from 'react';
+import {
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  View,
+} from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
-import React from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { Ionicons } from '@expo/vector-icons';
 import { Colors, Radius, Spacing } from '../../src/constants/theme';
 import { useArena } from '../../src/context/ArenaContext';
+import { ResultCard } from '../../src/features/speed/components/ResultCard';
 
 export default function ArenaResultScreen() {
   const router = useRouter();
-  const { lastResult, currentQuestion, nextQuestion } = useArena();
+  const { lastResult, question, leaveRoom } = useArena();
 
-  const isCorrect = lastResult?.isCorrect ?? true;
-  const earnedPoints = lastResult?.earnedPoints ?? 120;
-  const timeSpent = lastResult?.timeSpentSeconds ?? 6;
-  const totalPoints = lastResult?.totalPoints ?? 940;
-  const currentRank = lastResult?.currentRank ?? 2;
-  const question = lastResult?.question ?? currentQuestion;
+  if (!lastResult) {
+    return (
+      <SafeAreaView style={styles.safeArea}>
+        <View style={styles.emptyContainer}>
+          <Text style={styles.emptyText}>Memuat hasil penilaian...</Text>
+        </View>
+      </SafeAreaView>
+    );
+  }
 
-  const handleNextSimulation = () => {
-    nextQuestion();
-    router.replace('/arena/play');
-  };
+  const { currentRank, previousRank, totalPoints } = lastResult;
+  const rankDiff = previousRank - currentRank; // Positif jika naik rank
 
   return (
     <SafeAreaView style={styles.safeArea}>
       <StatusBar style="light" />
-      <View style={styles.container}>
+      <ScrollView contentContainerStyle={styles.container}>
+        {/* Top Label Soal */}
         <Text style={styles.topLabel}>
-          Soal {question.index} / {question.total}
+          Hasil Soal {question ? `${question.index} / ${question.total}` : ''}
         </Text>
 
-        {/* Result Banner */}
-        <View
-          style={[
-            styles.resultBanner,
-            isCorrect ? styles.bannerCorrect : styles.bannerWrong,
-          ]}
-        >
-          <Ionicons
-            name={isCorrect ? 'checkmark' : 'close'}
-            size={36}
-            color={isCorrect ? Colors.arenaMintText : '#7F1D1D'}
-          />
-          <Text
-            style={[
-              styles.resultTitle,
-              { color: isCorrect ? Colors.arenaMintText : '#7F1D1D' },
-            ]}
-          >
-            {isCorrect ? 'Benar!' : 'Belum Tepat'}
-          </Text>
-          <Text
-            style={[
-              styles.resultSubtitle,
-              { color: isCorrect ? Colors.arenaMintText : '#7F1D1D' },
-            ]}
-          >
-            +{earnedPoints} poin · menjawab dalam {timeSpent} detik
-          </Text>
-        </View>
+        {/* Kartu Hasil Komprehensif */}
+        <ResultCard result={lastResult} theme="arena" />
 
-        {/* Rank & Total Score */}
+        {/* Baris Status Peringkat & Total Poin */}
         <View style={styles.statsRow}>
           <View style={styles.statBox}>
             <Text style={styles.statLabel}>Peringkat</Text>
-            <Text style={styles.statValue}>#{currentRank}</Text>
+            <View style={styles.rankValRow}>
+              <Text style={styles.statValue}>#{currentRank}</Text>
+              {rankDiff > 0 && (
+                <View style={styles.rankBadgeUp}>
+                  <Ionicons name="caret-up" size={14} color="#10B981" />
+                  <Text style={styles.rankUpText}>+{rankDiff}</Text>
+                </View>
+              )}
+              {rankDiff < 0 && (
+                <View style={styles.rankBadgeDown}>
+                  <Ionicons name="caret-down" size={14} color="#EF4444" />
+                  <Text style={styles.rankDownText}>{rankDiff}</Text>
+                </View>
+              )}
+            </View>
           </View>
+
           <View style={styles.statBox}>
-            <Text style={styles.statLabel}>Total poin</Text>
+            <Text style={styles.statLabel}>Total Poin</Text>
             <Text style={[styles.statValue, styles.pointsHighlight]}>
               {totalPoints}
             </Text>
           </View>
         </View>
 
-        {/* Pembahasan */}
-        <View style={styles.explanationCard}>
-          <Text style={styles.explanationTitle}>Pembahasan</Text>
-          <Text style={styles.explanationText}>{question.explanation}</Text>
-        </View>
-
+        {/* Spacer */}
         <View style={styles.spacer} />
 
         {/* Footer Actions */}
         <View style={styles.footer}>
           <Text style={styles.waitingText}>
-            Soal berikutnya muncul saat guru melanjutkan di smartboard.
+            Layar smartboard akan menampilkan klasemen dan soal berikutnya sebentar lagi.
           </Text>
 
           <Pressable
-            style={({ pressed }) => [
-              styles.simButton,
-              pressed && styles.pressed,
-            ]}
-            onPress={handleNextSimulation}
-          >
-            <Text style={styles.simButtonText}>Kembali ke soal (simulasi)</Text>
-          </Pressable>
-
-          <Pressable
             style={styles.exitButton}
-            onPress={() => router.replace('/(tabs)')}
+            onPress={() => {
+              leaveRoom();
+              router.replace('/(tabs)');
+            }}
           >
             <Text style={styles.exitButtonText}>Keluar ke Beranda</Text>
           </Pressable>
         </View>
-      </View>
+      </ScrollView>
     </SafeAreaView>
   );
 }
@@ -116,8 +101,18 @@ const styles = StyleSheet.create({
     flex: 1,
     backgroundColor: Colors.arenaBg,
   },
-  container: {
+  emptyContainer: {
     flex: 1,
+    justifyContent: 'center',
+    alignItems: 'center',
+    padding: Spacing.xl,
+  },
+  emptyText: {
+    color: Colors.arenaTextSecondary,
+    fontSize: 14,
+    fontWeight: '600',
+  },
+  container: {
     paddingHorizontal: Spacing.lg,
     paddingTop: Spacing.md,
     paddingBottom: Spacing.xl,
@@ -127,27 +122,6 @@ const styles = StyleSheet.create({
     color: Colors.arenaTextSecondary,
     fontSize: 13,
     fontWeight: '700',
-  },
-  resultBanner: {
-    borderRadius: Radius.xl,
-    paddingVertical: Spacing.xxxl,
-    paddingHorizontal: Spacing.xl,
-    alignItems: 'center',
-    gap: Spacing.xs,
-  },
-  bannerCorrect: {
-    backgroundColor: Colors.arenaMint,
-  },
-  bannerWrong: {
-    backgroundColor: '#FDA4AF',
-  },
-  resultTitle: {
-    fontSize: 30,
-    fontWeight: '900',
-  },
-  resultSubtitle: {
-    fontSize: 13,
-    fontWeight: '600',
   },
   statsRow: {
     flexDirection: 'row',
@@ -166,35 +140,47 @@ const styles = StyleSheet.create({
     fontSize: 12,
     marginBottom: 4,
   },
+  rankValRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
   statValue: {
     color: Colors.arenaTextPrimary,
     fontSize: 26,
     fontWeight: '900',
   },
+  rankBadgeUp: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: 'rgba(16, 185, 129, 0.15)',
+    paddingVertical: 2,
+    paddingHorizontal: 6,
+    borderRadius: Radius.pill,
+  },
+  rankUpText: {
+    color: '#10B981',
+    fontSize: 11,
+    fontWeight: '800',
+  },
+  rankBadgeDown: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: 'rgba(239, 68, 68, 0.15)',
+    paddingVertical: 2,
+    paddingHorizontal: 6,
+    borderRadius: Radius.pill,
+  },
+  rankDownText: {
+    color: '#EF4444',
+    fontSize: 11,
+    fontWeight: '800',
+  },
   pointsHighlight: {
     color: '#FDBA74',
   },
-  explanationCard: {
-    backgroundColor: Colors.arenaSurface,
-    borderWidth: 1,
-    borderColor: Colors.arenaBorder,
-    borderRadius: Radius.lg,
-    padding: Spacing.lg,
-    gap: Spacing.xs,
-  },
-  explanationTitle: {
-    color: Colors.arenaTextSecondary,
-    fontSize: 12,
-    fontWeight: '700',
-  },
-  explanationText: {
-    color: Colors.arenaTextPrimary,
-    fontSize: 14,
-    fontWeight: '600',
-    lineHeight: 22,
-  },
   spacer: {
-    flex: 1,
+    minHeight: 20,
   },
   footer: {
     gap: Spacing.md,
@@ -203,26 +189,11 @@ const styles = StyleSheet.create({
     color: Colors.arenaTextSecondary,
     fontSize: 12,
     textAlign: 'center',
-  },
-  simButton: {
-    backgroundColor: Colors.arenaSurfaceElevated,
-    borderWidth: 1,
-    borderColor: Colors.arenaBorder,
-    borderRadius: Radius.lg,
-    paddingVertical: 14,
-    alignItems: 'center',
-  },
-  pressed: {
-    opacity: 0.85,
-  },
-  simButtonText: {
-    color: Colors.arenaTextPrimary,
-    fontSize: 14,
-    fontWeight: '700',
+    lineHeight: 18,
   },
   exitButton: {
     alignItems: 'center',
-    paddingVertical: 6,
+    paddingVertical: 8,
   },
   exitButtonText: {
     color: Colors.arenaTextSecondary,

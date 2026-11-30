@@ -1,6 +1,6 @@
 import { useRouter } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
-import React, { useEffect, useRef } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Animated, Pressable, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { DolanLogo } from '../src/components/ui/DolanLogo';
@@ -8,7 +8,7 @@ import { Colors, Radius, Spacing } from '../src/constants/theme';
 
 export default function SplashScreen() {
   const router = useRouter();
-  const progressAnim = useRef(new Animated.Value(0)).current;
+  const [progressAnim] = useState(() => new Animated.Value(0));
 
   useEffect(() => {
     Animated.timing(progressAnim, {
@@ -61,7 +61,7 @@ export default function SplashScreen() {
         </View>
         <Text style={styles.footerCaption}>Dikembangkan oleh</Text>
         <Text style={styles.footerOrg}>Pendidikan Teknologi Informasi</Text>
-        <Text style={styles.footerOrg}>Universitas Nurul Heda</Text>
+        <Text style={styles.footerOrg}>Universitas Nurul Huda</Text>
       </View>
     </SafeAreaView>
   );

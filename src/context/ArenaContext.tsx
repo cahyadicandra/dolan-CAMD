@@ -1,94 +1,173 @@
-import React, { createContext, useContext, useState } from 'react';
-import { MOCK_ARENA_QUESTIONS, MOCK_LIVE_SESSION, MOCK_USER } from '../data/mockData';
-import { AnswerKey, ArenaAnswerResult, QuizQuestion } from '../types';
+import React, { createContext, useContext, useEffect, useState } from 'react';
+import { useRouter } from 'expo-router';
+import { arenaService } from '../services/arenaService';
+import {
+  AnswerKey,
+  ConnectionState,
+  LeaderboardShowPayload,
+  LiveAnswerResult,
+  LiveQuestion,
+  Player,
+  Room,
+  RoomFinishedPayload,
+} from '../types/speed';
 
-interface ArenaContextValue {
-  roomCode: string;
+export interface ArenaContextValue {
+  // Dipakai bersama (Daus membaca ini)
+  room: Room | null;
+  me: Player | null;
   nickname: string;
+  playerId: string | null;
+  connection: ConnectionState;
+  joinRoom(code: string, nickname: string): Promise<{ ok: true; room: Room } | { ok: false; reason: string }>;
+  leaveRoom(): void;
+
+  // Khusus Speed Clash
+  question: LiveQuestion | null;
+  lastResult: LiveAnswerResult | null;
+  leaderboard: LeaderboardShowPayload | null;
+  finishedSummary: RoomFinishedPayload | null;
+  answeredKey: AnswerKey | null;
+  submitAnswer(key: AnswerKey | null, answeredInMs: number): void;
+
+  // Nilai pembantu (derived values)
   score: number;
   rank: number;
-  currentQuestionIndex: number;
-  currentQuestion: QuizQuestion;
-  lastResult: ArenaAnswerResult | null;
-  joinArena: (roomCode: string, nickname: string) => void;
-  submitAnswer: (selectedKey: AnswerKey | null, timeSpentSeconds: number) => ArenaAnswerResult;
-  nextQuestion: () => void;
-  resetArena: () => void;
 }
 
 const ArenaContext = createContext<ArenaContextValue | undefined>(undefined);
 
 export function ArenaProvider({ children }: { children: React.ReactNode }) {
-  const [roomCode, setRoomCode] = useState(MOCK_LIVE_SESSION.roomCode);
-  const [nickname, setNickname] = useState(MOCK_USER.name);
-  const [score, setScore] = useState(820);
-  const [rank, setRank] = useState(2);
-  const [currentQuestionIndex, setCurrentQuestionIndex] = useState(0);
-  const [lastResult, setLastResult] = useState<ArenaAnswerResult | null>(null);
+  const [room, setRoom] = useState<Room | null>(null);
+  const [me, setMe] = useState<Player | null>(null);
+  const [nickname, setNickname] = useState('');
+  const [playerId, setPlayerId] = useState<string | null>(null);
+  const [connection, setConnection] = useState<ConnectionState>('disconnected');
 
-  const currentQuestion =
-    MOCK_ARENA_QUESTIONS[currentQuestionIndex % MOCK_ARENA_QUESTIONS.length];
+  const [question, setQuestion] = useState<LiveQuestion | null>(null);
+  const [lastResult, setLastResult] = useState<LiveAnswerResult | null>(null);
+  const [leaderboard, setLeaderboard] = useState<LeaderboardShowPayload | null>(null);
+  const [finishedSummary, setFinishedSummary] = useState<RoomFinishedPayload | null>(null);
+  const [answeredKey, setAnsweredKey] = useState<AnswerKey | null>(null);
 
-  const joinArena = (code: string, name: string) => {
-    setRoomCode(code.trim() || MOCK_LIVE_SESSION.roomCode);
-    setNickname(name.trim() || MOCK_USER.name);
-    setScore(820);
-    setRank(2);
-    setCurrentQuestionIndex(0);
-    setLastResult(null);
-  };
+  useEffect(() => {
+    // Cek apakah ada sesi tersimpan
+    const saved = arenaService.loadSession();
+    if (saved) {
+      setNickname(saved.nickname);
+      setPlayerId(saved.playerId);
+    }
+  }, []);
 
-  const submitAnswer = (
-    selectedKey: AnswerKey | null,
-    timeSpentSeconds: number
-  ): ArenaAnswerResult => {
-    const isCorrect = selectedKey === currentQuestion.correctKey;
-    const earnedPoints = isCorrect ? currentQuestion.basePoints : 0;
-    const updatedTotal = score + earnedPoints;
-    const updatedRank = isCorrect ? Math.max(1, rank) : rank + 1;
+  useEffect(() => {
+    const unsubJoined = arenaService.on('room:joined', ({ room: joinedRoom, me: joinedMe }) => {
+      setRoom(joinedRoom);
+      setMe(joinedMe);
+      setNickname(joinedMe.nickname);
+      setPlayerId(joinedMe.id);
+      setConnection('connected');
+    });
 
-    setScore(updatedTotal);
-    setRank(updatedRank);
+    const unsubState = arenaService.on('room:state', ({ room: updatedRoom, players }) => {
+      setRoom(updatedRoom);
+      if (me) {
+        const currentMe = players.find((p) => p.id === me.id);
+        if (currentMe) setMe(currentMe);
+      }
+    });
 
-    const result: ArenaAnswerResult = {
-      question: currentQuestion,
-      selectedKey,
-      isCorrect,
-      earnedPoints,
-      timeSpentSeconds,
-      totalPoints: updatedTotal,
-      currentRank: updatedRank,
+    const unsubQuestion = arenaService.on('question:show', (liveQ) => {
+      setQuestion(liveQ);
+      setAnsweredKey(null);
+    });
+
+    const unsubResult = arenaService.on('question:result', (result) => {
+      setLastResult(result);
+      if (me) {
+        setMe((prev) => (prev ? { ...prev, points: result.totalPoints } : null));
+      }
+    });
+
+    const unsubLeaderboard = arenaService.on('leaderboard:show', (lb) => {
+      setLeaderboard(lb);
+      setMe(lb.me);
+    });
+
+    const unsubFinished = arenaService.on('room:finished', (fin) => {
+      setFinishedSummary(fin);
+      setMe(fin.me);
+    });
+
+    return () => {
+      unsubJoined();
+      unsubState();
+      unsubQuestion();
+      unsubResult();
+      unsubLeaderboard();
+      unsubFinished();
     };
+  }, [me]);
 
-    setLastResult(result);
-    return result;
+  const joinRoom = async (
+    code: string,
+    name: string
+  ): Promise<{ ok: true; room: Room } | { ok: false; reason: string }> => {
+    setConnection('connecting');
+    const res = await arenaService.joinRoom({
+      code,
+      nickname: name,
+      playerId: playerId || undefined,
+    });
+
+    if (res.ok) {
+      setNickname(name);
+      return { ok: true, room: res.room };
+    } else {
+      setConnection('disconnected');
+      return { ok: false, reason: res.message || res.reason };
+    }
   };
 
-  const nextQuestion = () => {
-    setCurrentQuestionIndex((prev) => (prev + 1) % MOCK_ARENA_QUESTIONS.length);
-  };
-
-  const resetArena = () => {
-    setScore(820);
-    setRank(2);
-    setCurrentQuestionIndex(0);
+  const leaveRoom = () => {
+    arenaService.leaveRoom();
+    setRoom(null);
+    setMe(null);
+    setQuestion(null);
     setLastResult(null);
+    setLeaderboard(null);
+    setFinishedSummary(null);
+    setAnsweredKey(null);
+    setConnection('disconnected');
+  };
+
+  const submitAnswer = (key: AnswerKey | null, answeredInMs: number) => {
+    if (!question) return;
+    setAnsweredKey(key);
+    arenaService.submitAnswer({
+      questionId: question.id,
+      key,
+      answeredInMs,
+    });
   };
 
   return (
     <ArenaContext.Provider
       value={{
-        roomCode,
-        nickname,
-        score,
-        rank,
-        currentQuestionIndex,
-        currentQuestion,
+        room,
+        me,
+        nickname: nickname || me?.nickname || '',
+        playerId,
+        connection,
+        joinRoom,
+        leaveRoom,
+        question,
         lastResult,
-        joinArena,
+        leaderboard,
+        finishedSummary,
+        answeredKey,
         submitAnswer,
-        nextQuestion,
-        resetArena,
+        score: me?.points ?? 0,
+        rank: lastResult?.currentRank ?? 1,
       }}
     >
       {children}
@@ -102,4 +181,39 @@ export function useArena() {
     throw new Error('useArena must be used within an ArenaProvider');
   }
   return ctx;
+}
+
+/**
+ * Hook event navigator otomatis untuk mode Speed
+ */
+export function useSpeedArenaEvents() {
+  const router = useRouter();
+  const { room } = useArena();
+
+  useEffect(() => {
+    if (room?.mode !== 'speed') return;
+
+    const unsubQ = arenaService.on('question:show', () => {
+      router.replace('/arena/play');
+    });
+
+    const unsubRes = arenaService.on('question:result', () => {
+      router.replace('/arena/result');
+    });
+
+    const unsubLb = arenaService.on('leaderboard:show', () => {
+      router.replace('/arena/leaderboard');
+    });
+
+    const unsubFin = arenaService.on('room:finished', () => {
+      router.replace('/arena/finish');
+    });
+
+    return () => {
+      unsubQ();
+      unsubRes();
+      unsubLb();
+      unsubFin();
+    };
+  }, [room?.mode, router]);
 }

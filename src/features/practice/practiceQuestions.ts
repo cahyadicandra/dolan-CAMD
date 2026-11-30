@@ -1,11 +1,11 @@
-import { MOCK_ARENA_QUESTIONS } from '../../data/mockData';
+import { SPEED_QUESTIONS } from '../../data/speed';
 import type { QuizQuestion } from '../../types';
 
 const PRACTICE_QUESTIONS_MAP: Record<string, QuizQuestion[]> = {
-  'prac-01': MOCK_ARENA_QUESTIONS.map((q, idx) => ({
+  'prac-01': SPEED_QUESTIONS.map((q, idx) => ({
     ...q,
     index: idx + 1,
-    total: MOCK_ARENA_QUESTIONS.length,
+    total: SPEED_QUESTIONS.length,
   })),
   'prac-02': [
     {
