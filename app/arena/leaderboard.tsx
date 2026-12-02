@@ -8,7 +8,9 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { StatusBar } from 'expo-status-bar';
 import { Ionicons } from '@expo/vector-icons';
-import { Colors, Radius, Spacing } from '../../src/constants/theme';
+import { Petak } from '../../src/components/ui/Petak';
+import { Colors, Fonts, Palette, Radius, Spacing } from '../../src/constants/theme';
+import { ambilMaskot } from '../../src/utils/maskot';
 import { useArena } from '../../src/context/ArenaContext';
 
 export default function ArenaLeaderboardScreen() {
@@ -19,12 +21,7 @@ export default function ArenaLeaderboardScreen() {
 
   const isMeInTop = topPlayers.some((p) => p.id === currentMe?.id);
 
-  const getRankBadge = (rank: number) => {
-    if (rank === 1) return { color: '#F59E0B', icon: 'trophy' as const };
-    if (rank === 2) return { color: '#94A3B8', icon: 'medal' as const };
-    if (rank === 3) return { color: '#B45309', icon: 'ribbon' as const };
-    return { color: Colors.arenaTextSecondary, icon: null };
-  };
+  const WARNA_PERINGKAT = [Palette.tileB, Palette.tileA, Palette.tileC];
 
   return (
     <SafeAreaView style={styles.safeArea}>
@@ -32,10 +29,8 @@ export default function ArenaLeaderboardScreen() {
       <ScrollView contentContainerStyle={styles.container}>
         {/* Header */}
         <View style={styles.header}>
-          <Text style={styles.title}>Klasemen Sementara</Text>
-          <Text style={styles.subtitle}>
-            Posisi terus bergerak berdasarkan akurasi dan kecepatan menjawab!
-          </Text>
+          <Text style={styles.subtitle}>Klasemen sementara</Text>
+          <Text style={styles.title}>Lima besar</Text>
         </View>
 
         {/* List Klasemen Top 5 */}
@@ -43,7 +38,6 @@ export default function ArenaLeaderboardScreen() {
           {topPlayers.map((player, idx) => {
             const rank = idx + 1;
             const isMe = player.id === currentMe?.id;
-            const badge = getRankBadge(rank);
 
             return (
               <View
@@ -56,16 +50,18 @@ export default function ArenaLeaderboardScreen() {
               >
                 {/* Rank Col */}
                 <View style={styles.rankCol}>
-                  {badge.icon ? (
-                    <Ionicons name={badge.icon} size={18} color={badge.color} />
+                  {rank <= 3 ? (
+                    <Petak color={WARNA_PERINGKAT[rank - 1]} radius={8} depth={3} striped={false} style={styles.rankTile}>
+                      <Text style={styles.rankTileText}>{rank}</Text>
+                    </Petak>
                   ) : (
-                    <Text style={styles.rankNum}>#{rank}</Text>
+                    <Text style={styles.rankNum}>{rank}</Text>
                   )}
                 </View>
 
                 {/* Avatar */}
-                <View style={[styles.avatarCircle, { backgroundColor: player.avatarColor || '#3B82F6' }]}>
-                  <Text style={styles.avatarInitial}>{player.nickname[0]}</Text>
+                <View style={[styles.avatarCircle, { backgroundColor: player.avatarColor || '#8086F2' }]}>
+                  <Text style={styles.avatarInitial}>{ambilMaskot(player.maskot, player.nickname).emoji}</Text>
                 </View>
 
                 {/* Info Siswa */}
@@ -85,7 +81,7 @@ export default function ArenaLeaderboardScreen() {
 
                 {/* Poin */}
                 <Text style={[styles.playerPoints, isMe && styles.myPlayerPoints]}>
-                  {player.points} <Text style={styles.ptsUnit}>pts</Text>
+                  {player.points}
                 </Text>
               </View>
             );
@@ -95,13 +91,13 @@ export default function ArenaLeaderboardScreen() {
         {/* Posisi Sendiri jika tidak masuk Top 5 */}
         {!isMeInTop && currentMe && (
           <View style={styles.myStandingsCard}>
-            <Text style={styles.myStandingsLabel}>Posisimu Saat Ini:</Text>
+            <Text style={styles.myStandingsLabel}>Posisimu</Text>
             <View style={styles.playerRow}>
               <View style={styles.rankCol}>
                 <Text style={styles.rankNum}>#?</Text>
               </View>
               <View style={[styles.avatarCircle, { backgroundColor: currentMe.avatarColor || Colors.orange }]}>
-                <Text style={styles.avatarInitial}>{currentMe.nickname[0]}</Text>
+                <Text style={styles.avatarInitial}>{ambilMaskot(currentMe.maskot, currentMe.nickname).emoji}</Text>
               </View>
               <View style={styles.nameCol}>
                 <Text style={[styles.playerName, styles.myPlayerName]}>
@@ -112,7 +108,7 @@ export default function ArenaLeaderboardScreen() {
                 </View>
               </View>
               <Text style={[styles.playerPoints, styles.myPlayerPoints]}>
-                {currentMe.points} <Text style={styles.ptsUnit}>pts</Text>
+                {currentMe.points}
               </Text>
             </View>
           </View>
@@ -122,7 +118,7 @@ export default function ArenaLeaderboardScreen() {
         <View style={styles.footerHint}>
           <Ionicons name="timer-outline" size={16} color={Colors.arenaTextSecondary} />
           <Text style={styles.footerHintText}>
-            Bersiap, soal berikutnya akan segera dimulai...
+            Soal berikutnya segera dimulai
           </Text>
         </View>
       </ScrollView>
@@ -138,53 +134,53 @@ const styles = StyleSheet.create({
   container: {
     paddingHorizontal: Spacing.xl,
     paddingTop: Spacing.xl,
-    paddingBottom: Spacing.xxl,
-    gap: Spacing.lg,
+    paddingBottom: Spacing.xxxl,
+    gap: Spacing.xl,
   },
   header: {
-    alignItems: 'center',
-    gap: 4,
+    gap: 6,
   },
   title: {
-    color: Colors.arenaTextPrimary,
-    fontSize: 22,
-    fontWeight: '900',
+    fontFamily: Fonts.display,
+    fontSize: 34,
+    lineHeight: 36,
+    letterSpacing: -1,
+    color: Colors.textPrimary,
   },
   subtitle: {
-    color: Colors.arenaTextSecondary,
-    fontSize: 12,
-    textAlign: 'center',
+    fontFamily: Fonts.bodyBold,
+    fontSize: 11,
+    letterSpacing: 1.8,
+    textTransform: 'uppercase',
+    color: Colors.primary,
   },
   listCard: {
-    backgroundColor: Colors.arenaSurface,
-    borderWidth: 1,
-    borderColor: Colors.arenaBorder,
-    borderRadius: Radius.xl,
-    overflow: 'hidden',
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderColor: Colors.borderStrong,
   },
   playerRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    paddingVertical: 14,
-    paddingHorizontal: Spacing.lg,
     gap: Spacing.md,
+    paddingVertical: 12,
+    paddingHorizontal: Spacing.sm,
   },
   rowBorder: {
-    borderBottomWidth: 1,
-    borderBottomColor: 'rgba(255, 255, 255, 0.06)',
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderBottomColor: Colors.borderStrong,
   },
   myRow: {
-    backgroundColor: 'rgba(249, 115, 22, 0.1)',
+    backgroundColor: Colors.primaryLight,
+    borderRadius: Radius.sm,
   },
   rankCol: {
-    width: 28,
+    width: 30,
     alignItems: 'center',
-    justifyContent: 'center',
   },
   rankNum: {
-    color: Colors.arenaTextSecondary,
-    fontSize: 13,
-    fontWeight: '800',
+    fontFamily: Fonts.display,
+    fontSize: 18,
+    color: Colors.textSecondary,
   },
   avatarCircle: {
     width: 38,
@@ -194,9 +190,9 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   avatarInitial: {
+    fontFamily: Fonts.bodyExtra,
     color: '#FFFFFF',
     fontSize: 16,
-    fontWeight: '800',
   },
   nameCol: {
     flex: 1,
@@ -205,13 +201,13 @@ const styles = StyleSheet.create({
     gap: 6,
   },
   playerName: {
+    fontFamily: Fonts.bodyBold,
     color: Colors.arenaTextPrimary,
     fontSize: 14,
-    fontWeight: '700',
   },
   myPlayerName: {
-    color: '#FDBA74',
-    fontWeight: '900',
+    color: '#F2AD55',
+    fontFamily: Fonts.bodyExtra,
   },
   mePill: {
     backgroundColor: Colors.orange,
@@ -220,22 +216,21 @@ const styles = StyleSheet.create({
     borderRadius: Radius.pill,
   },
   mePillText: {
+    fontFamily: Fonts.bodyExtra,
     color: '#FFFFFF',
     fontSize: 9,
-    fontWeight: '800',
   },
   playerPoints: {
-    color: Colors.arenaTextPrimary,
-    fontSize: 15,
-    fontWeight: '800',
+    fontFamily: Fonts.display,
+    fontSize: 20,
+    color: Colors.textPrimary,
   },
   myPlayerPoints: {
-    color: '#FDBA74',
-    fontSize: 16,
+    color: Colors.primary,
   },
   ptsUnit: {
+    fontFamily: Fonts.bodySemi,
     fontSize: 11,
-    fontWeight: '600',
     color: Colors.arenaTextSecondary,
   },
   myStandingsCard: {
@@ -247,9 +242,9 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   myStandingsLabel: {
-    color: '#FDBA74',
+    fontFamily: Fonts.bodyBold,
+    color: '#F2AD55',
     fontSize: 11,
-    fontWeight: '700',
     textTransform: 'uppercase',
   },
   footerHint: {
@@ -260,8 +255,19 @@ const styles = StyleSheet.create({
     marginTop: Spacing.md,
   },
   footerHintText: {
+    fontFamily: Fonts.bodySemi,
     color: Colors.arenaTextSecondary,
     fontSize: 12,
-    fontWeight: '600',
+  },
+  rankTile: {
+    width: 28,
+    height: 30,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  rankTileText: {
+    fontFamily: Fonts.display,
+    fontSize: 16,
+    color: Palette.ink,
   },
 });

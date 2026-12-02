@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
-import { Colors, Radius, Shadows, Spacing } from '../../../constants/theme';
+import { Colors, Radius, Shadows, Spacing, Fonts } from '../../../constants/theme';
 
 interface StatCardProps {
   label: string;
@@ -91,13 +91,14 @@ const styles = StyleSheet.create({
     ...Shadows.card,
   },
   label: {
+    fontFamily: Fonts.body,
     fontSize: 11,
     color: Colors.textSecondary,
     marginBottom: 4,
   },
   value: {
+    fontFamily: Fonts.display,
     fontSize: 20,
-    fontWeight: '800',
     color: Colors.textPrimary,
     marginBottom: Spacing.sm,
   },
@@ -113,7 +114,7 @@ const styles = StyleSheet.create({
     borderRadius: Radius.pill,
   },
   caption: {
+    fontFamily: Fonts.bodySemi,
     fontSize: 11,
-    fontWeight: '600',
   },
 });

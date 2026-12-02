@@ -1,7 +1,8 @@
-import { AnswerKey, AnswerOption, QuizQuestion, ArenaAnswerResult } from './index';
+import type { MaskotId, TemplateGame } from './api';
+import type { Answer, AnswerKey, AnswerOption, QuizQuestion, ArenaAnswerResult } from './index';
 
 // Re-export untuk kenyamanan import dari speed
-export { AnswerKey, AnswerOption, QuizQuestion, ArenaAnswerResult };
+export type { Answer, AnswerKey, AnswerOption, QuizQuestion, ArenaAnswerResult };
 
 export type RoomMode = 'speed' | 'territory';
 export type RoomStatus = 'lobby' | 'question' | 'reveal' | 'leaderboard' | 'finished';
@@ -15,6 +16,10 @@ export interface Room {
   teacherName: string;
   status: RoomStatus;
   playerCount: number;
+  /** id sesi di CMS (SesiGame.id); kosong di mode mock */
+  sesiId?: number;
+  /** template asli dari CMS */
+  template?: TemplateGame;
 }
 
 export interface Player {
@@ -26,6 +31,7 @@ export interface Player {
   connected: boolean;
   teamId?: string;
   isCaptain?: boolean;
+  maskot?: MaskotId;
 }
 
 export type LiveQuestion = Omit<QuizQuestion, 'correctKey' | 'explanation'> & {
@@ -35,16 +41,17 @@ export type LiveQuestion = Omit<QuizQuestion, 'correctKey' | 'explanation'> & {
 
 export interface LiveAnswerResult {
   questionId: string;
-  selectedKey: AnswerKey | null;
+  selectedKey: Answer | null;
   isCorrect: boolean;
-  correctKey: AnswerKey;
+  correctKey: Answer;
   earnedPoints: number;
   timeSpentSeconds: number;
   totalPoints: number;
   currentRank: number;
   previousRank: number;
   explanation: string;
-  classStats?: Record<AnswerKey, number>;
+  /** persentase siswa yang memilih tiap opsi */
+  classStats?: Partial<Record<AnswerKey, number>>;
 }
 
 export type ConnectionState = 'disconnected' | 'connecting' | 'connected' | 'reconnecting';
@@ -54,6 +61,9 @@ export interface RoomJoinPayload {
   code: string;
   nickname: string;
   playerId?: string;
+  maskot?: MaskotId;
+  /** identitas siswa di CMS (mode API) */
+  nis?: string;
 }
 
 export interface RoomJoinedPayload {
@@ -61,7 +71,14 @@ export interface RoomJoinedPayload {
   me: Player;
 }
 
-export type RoomErrorReason = 'not_found' | 'full' | 'started' | 'name_taken';
+export type RoomErrorReason =
+  | 'not_found'
+  | 'full'
+  | 'started'
+  | 'name_taken'
+  | 'not_in_class'
+  | 'unsupported'
+  | 'network';
 
 export interface RoomErrorPayload {
   reason: RoomErrorReason;
@@ -75,7 +92,7 @@ export interface RoomStatePayload {
 
 export interface AnswerSubmitPayload {
   questionId: string;
-  key: AnswerKey | null;
+  key: Answer | null;
   answeredInMs: number;
 }
 

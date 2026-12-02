@@ -1,6 +1,7 @@
 import React from 'react';
-import { View, Text, StyleSheet, TouchableOpacity, StyleProp, ViewStyle } from 'react-native';
-import { Ionicons } from '@expo/vector-icons';
+import { Pressable, StyleSheet, Text, View, type StyleProp, type ViewStyle } from 'react-native';
+import { Petak } from '../../components/ui/Petak';
+import { Colors, Fonts, Palette } from '../../constants/theme';
 import { TeamId, Tile } from '../../types/territory';
 
 interface GridTileProps {
@@ -14,12 +15,19 @@ interface GridTileProps {
 }
 
 const DEFAULT_TEAM_COLORS: Record<TeamId, string> = {
-  A: '#8B5CF6', // Ungu Komering
-  B: '#F97316', // Oranye Ogan
-  C: '#06B6D4', // Teal Musi
-  D: '#EC4899', // Pink Lematang
+  A: Palette.tileA,
+  B: Palette.tileB,
+  C: Palette.tileC,
+  D: Palette.tileD,
 };
 
+/**
+ * Satu petak papan Rebut Sawah, mengikuti `.territory-cell` di smartboard:
+ * - kosong: gelap bergaris samar, nilai poin pudar
+ * - milik tim: warna tim + huruf tim, bibir bawah
+ * - lumbung: kuning, nilai 500
+ * - tunas (bisa direbut): garis tepi oranye
+ */
 export const GridTile: React.FC<GridTileProps> = ({
   tile,
   size,
@@ -29,143 +37,126 @@ export const GridTile: React.FC<GridTileProps> = ({
   onPress,
   style,
 }) => {
-  const isOwned = tile.ownerTeamId !== undefined;
-  const ownerColor = tile.ownerTeamId ? teamColors[tile.ownerTeamId] : undefined;
+  const owner = tile.ownerTeamId;
+  const radius = Math.round(size * 0.18);
 
-  // Tentukan warna latar belakang petak
-  let bgStyle: ViewStyle = styles.tileEmpty;
-  if (isOwned && ownerColor) {
-    bgStyle = { backgroundColor: '#133529', borderColor: ownerColor, borderWidth: 2 };
-  } else if (tile.isBarn) {
-    bgStyle = styles.tileBarn;
-  } else if (isSprout) {
-    bgStyle = styles.tileSprout;
-  }
+  let color = 'rgba(255, 255, 255, 0.05)';
+  if (owner) color = teamColors[owner];
+  else if (tile.isBarn) color = Palette.tileBarn;
+
+  const filled = !!owner || tile.isBarn;
+  const big = Math.max(14, Math.round(size * 0.34));
+  const small = Math.max(9, Math.round(size * 0.17));
 
   return (
-    <TouchableOpacity
-      activeOpacity={isSprout || isSelected ? 0.7 : 1}
+    <Pressable
       onPress={isSprout ? onPress : undefined}
       disabled={!isSprout}
-      style={[
-        styles.tileBase,
+      style={({ pressed }) => [
         { width: size, height: size },
-        bgStyle,
-        isSelected && styles.tileSelected,
+        styles.cell,
+        pressed && styles.pressed,
         style,
       ]}
+      accessibilityLabel={
+        owner ? `Petak tim ${owner}` : tile.isBarn ? 'Lumbung padi' : `Petak ${tile.value} poin`
+      }
     >
-      {/* Jika petak adalah Lumbung (Pusat 2, 2) */}
-      {tile.isBarn ? (
-        <View style={styles.centerContent}>
-          <Ionicons name="home" size={size * 0.32} color="#FDE047" />
-          <Text style={styles.barnLabel}>Lumbung</Text>
-          <Text style={styles.barnPoints}>{tile.value}</Text>
-        </View>
-      ) : isOwned ? (
-        /* Jika petak sudah direbut tim */
-        <View style={styles.centerContent}>
-          <View style={[styles.teamBadge, { backgroundColor: ownerColor }]}>
-            <Text style={styles.teamBadgeText}>{tile.ownerTeamId}</Text>
-          </View>
-          <Text style={styles.ownedPointsText}>+{tile.value}</Text>
-        </View>
-      ) : isSprout ? (
-        /* Jika petak bertunas 🌱 (bisa dipilih) */
-        <View style={styles.centerContent}>
-          <Text style={styles.sproutEmoji}>🌱</Text>
-          <Text style={styles.sproutPointsText}>{tile.value}</Text>
-        </View>
-      ) : (
-        /* Petak kosong biasa */
-        <View style={styles.centerContent}>
-          <Text style={styles.emptyPointsText}>{tile.value}</Text>
-        </View>
-      )}
-    </TouchableOpacity>
+      <Petak
+        color={color}
+        radius={radius}
+        depth={filled ? 4 : 0}
+        style={[
+          styles.tile,
+          !filled && styles.tileEmpty,
+          isSprout && styles.tileSprout,
+          isSelected && styles.tileSelected,
+        ]}
+      >
+        {owner ? (
+          <>
+            <Text style={[styles.ownerLetter, { fontSize: big }]}>{owner}</Text>
+            <Text style={[styles.ownerValue, { fontSize: small }]}>{tile.value}</Text>
+          </>
+        ) : tile.isBarn ? (
+          <>
+            <Text style={[styles.barnLabel, { fontSize: Math.max(8, small - 2) }]}>LUMBUNG</Text>
+            <Text style={[styles.barnValue, { fontSize: big }]}>{tile.value}</Text>
+          </>
+        ) : (
+          <Text
+            style={[
+              styles.emptyValue,
+              { fontSize: Math.max(11, Math.round(size * 0.24)) },
+              isSprout && styles.sproutValue,
+            ]}
+          >
+            {tile.value}
+          </Text>
+        )}
+        {isSprout && !isSelected ? <View style={styles.sproutDot} /> : null}
+      </Petak>
+    </Pressable>
   );
 };
 
 const styles = StyleSheet.create({
-  tileBase: {
-    borderRadius: 8,
-    margin: 2.5,
-    justifyContent: 'center',
+  cell: {
+    padding: 3,
+  },
+  pressed: {
+    transform: [{ translateY: 1 }],
+  },
+  tile: {
+    flex: 1,
     alignItems: 'center',
-    overflow: 'hidden',
+    justifyContent: 'center',
   },
   tileEmpty: {
-    backgroundColor: '#1E3A2F', // Hijau sawah gelap
     borderWidth: 1,
-    borderColor: '#2D5545',
+    borderColor: 'rgba(255, 255, 255, 0.08)',
   },
   tileSprout: {
-    backgroundColor: '#064E3B', // Hijau tua tunas
     borderWidth: 2,
-    borderColor: '#34D399',
-    borderStyle: 'dashed',
-  },
-  tileBarn: {
-    backgroundColor: '#713F12', // Cokelat emas lumbung
-    borderWidth: 2,
-    borderColor: '#EAB308',
+    borderColor: Palette.accent,
   },
   tileSelected: {
-    borderColor: '#FFFFFF',
     borderWidth: 3,
-    transform: [{ scale: 1.05 }],
-    shadowColor: '#FFFFFF',
-    shadowOffset: { width: 0, height: 0 },
-    shadowOpacity: 0.8,
-    shadowRadius: 6,
-    elevation: 8,
-    zIndex: 10,
+    borderColor: Colors.textPrimary,
+    backgroundColor: Palette.accentSoft,
   },
-  centerContent: {
-    alignItems: 'center',
-    justifyContent: 'center',
+  ownerLetter: {
+    fontFamily: Fonts.display,
+    color: Palette.ink,
+    lineHeight: undefined,
+  },
+  ownerValue: {
+    fontFamily: Fonts.bodyBold,
+    color: 'rgba(18, 15, 43, 0.65)',
   },
   barnLabel: {
-    fontSize: 9,
-    fontWeight: '800',
-    color: '#FEF08A',
-    textTransform: 'uppercase',
+    fontFamily: Fonts.bodyExtra,
+    letterSpacing: 0.6,
+    color: 'rgba(18, 15, 43, 0.6)',
   },
-  barnPoints: {
-    fontSize: 10,
-    fontWeight: '900',
-    color: '#FFFFFF',
+  barnValue: {
+    fontFamily: Fonts.display,
+    color: Palette.ink,
   },
-  teamBadge: {
-    width: 22,
-    height: 22,
-    borderRadius: 11,
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginBottom: 2,
+  emptyValue: {
+    fontFamily: Fonts.display,
+    color: Palette.faint,
   },
-  teamBadgeText: {
-    color: '#FFFFFF',
-    fontSize: 11,
-    fontWeight: '900',
+  sproutValue: {
+    color: Palette.accent,
   },
-  ownedPointsText: {
-    fontSize: 10,
-    fontWeight: '800',
-    color: '#E2E8F0',
-  },
-  sproutEmoji: {
-    fontSize: 14,
-    marginBottom: 1,
-  },
-  sproutPointsText: {
-    fontSize: 11,
-    fontWeight: '800',
-    color: '#6EE7B7',
-  },
-  emptyPointsText: {
-    fontSize: 11,
-    fontWeight: '700',
-    color: '#64748B',
+  sproutDot: {
+    position: 'absolute',
+    top: 5,
+    right: 5,
+    width: 6,
+    height: 6,
+    borderRadius: 3,
+    backgroundColor: Palette.accent,
   },
 });

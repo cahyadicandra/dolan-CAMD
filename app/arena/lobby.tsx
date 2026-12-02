@@ -1,160 +1,123 @@
-import React, { useEffect, useState } from 'react';
-import {
-  Alert,
-  BackHandler,
-  Pressable,
-  ScrollView,
-  StyleSheet,
-  Text,
-  View,
-} from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
-import { Ionicons } from '@expo/vector-icons';
-import { Colors, Radius, Spacing } from '../../src/constants/theme';
+import React, { useCallback, useEffect, useState } from 'react';
+import { Alert, Animated, BackHandler, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
+import { MaskotAvatar } from '../../src/components/ui/MaskotAvatar';
+import { Eyebrow } from '../../src/components/ui/Typo';
+import { Colors, Fonts, Radius, Spacing } from '../../src/constants/theme';
 import { useArena } from '../../src/context/ArenaContext';
 
-const RANDOM_TIPS = [
-  'Tips: Jawaban yang benar dan cepat akan mendapatkan poin maksimal!',
-  'Tips: Perhatikan pola barisan, beda (b) bisa bernilai negatif.',
-  'Tips: Jangan terburu-buru asal tekan, kurangi kesalahan!',
-  'Tips: Rasio deret geometri tak hingga harus bernilai antara -1 dan 1.',
-];
+const NAMA_MODE: Record<string, string> = {
+  speed_clash: 'Speed Clash',
+  territory_grid: 'Territory Grid',
+  coin_wager: 'Coin Wager',
+};
 
 export default function ArenaLobbyScreen() {
   const router = useRouter();
-  const { room, me, leaveRoom } = useArena();
-  const [tipIndex, setTipIndex] = useState(0);
+  const { room, me, players, leaveRoom } = useArena();
+  const [pulse] = useState(() => new Animated.Value(1));
 
-  // Siklus tips acak
   useEffect(() => {
-    const timer = setInterval(() => {
-      setTipIndex((prev) => (prev + 1) % RANDOM_TIPS.length);
-    }, 4000);
-    return () => clearInterval(timer);
-  }, []);
+    const loop = Animated.loop(
+      Animated.sequence([
+        Animated.timing(pulse, { toValue: 0.3, duration: 800, useNativeDriver: true }),
+        Animated.timing(pulse, { toValue: 1, duration: 800, useNativeDriver: true }),
+      ]),
+    );
+    loop.start();
+    return () => loop.stop();
+  }, [pulse]);
 
-  // Tangani tombol back
+  const handleConfirmExit = useCallback(() => {
+    Alert.alert('Keluar dari ruang?', 'Kamu akan meninggalkan lobi sebelum permainan dimulai.', [
+      { text: 'Batal', style: 'cancel' },
+      {
+        text: 'Keluar',
+        style: 'destructive',
+        onPress: () => {
+          leaveRoom();
+          router.replace('/(tabs)');
+        },
+      },
+    ]);
+  }, [leaveRoom, router]);
+
   useEffect(() => {
-    const onBackPress = () => {
+    const sub = BackHandler.addEventListener('hardwareBackPress', () => {
       handleConfirmExit();
       return true;
-    };
-    const sub = BackHandler.addEventListener('hardwareBackPress', onBackPress);
+    });
     return () => sub.remove();
-  }, []);
+  }, [handleConfirmExit]);
 
-  const handleConfirmExit = () => {
-    Alert.alert(
-      'Keluar dari Room?',
-      'Kamu akan meninggalkan lobby permainan yang sedang bersiap.',
-      [
-        { text: 'Batal', style: 'cancel' },
-        {
-          text: 'Keluar',
-          style: 'destructive',
-          onPress: () => {
-            leaveRoom();
-            router.replace('/(tabs)');
-          },
-        },
-      ]
-    );
-  };
-
-  // Mock list avatar peserta lobby
-  const participants = [
-    { id: me?.id || 'me', name: me?.nickname || 'Kamu', isMe: true, color: me?.avatarColor || '#F97316' },
-    { id: 'p-1', name: 'Dimas P.', isMe: false, color: '#3B82F6' },
-    { id: 'p-2', name: 'Nadia K.', isMe: false, color: '#EC4899' },
-    { id: 'p-3', name: 'Bima S.', isMe: false, color: '#10B981' },
-    { id: 'p-4', name: 'Alya P.', isMe: false, color: '#F59E0B' },
-    { id: 'p-5', name: 'Reza F.', isMe: false, color: '#8B5CF6' },
-  ];
+  // Peserta dari server (sesi:pemain); minimal diri sendiri
+  const participants = (players.length ? players : me ? [me] : []).map((p) => ({
+    id: p.id,
+    name: p.nickname,
+    maskot: p.maskot,
+    isMe: p.id === me?.id,
+  }));
+  const jumlah = room?.playerCount ?? participants.length;
+  const mode = NAMA_MODE[room?.template ?? 'speed_clash'] ?? 'Speed Clash';
 
   return (
     <SafeAreaView style={styles.safeArea}>
       <StatusBar style="light" />
 
-      {/* Header Bar */}
       <View style={styles.header}>
-        <View style={styles.roomTag}>
-          <Text style={styles.roomTagLabel}>KODE ROOM</Text>
-          <Text style={styles.roomTagCode}>{room?.code || '482 913'}</Text>
+        <View>
+          <Text style={styles.codeLabel}>Kode ruang</Text>
+          <Text style={styles.code}>{room?.code ?? '— — —'}</Text>
         </View>
-        <Pressable style={styles.exitButton} onPress={handleConfirmExit}>
-          <Ionicons name="exit-outline" size={20} color={Colors.arenaTextSecondary} />
+        <Pressable style={styles.exitButton} onPress={handleConfirmExit} hitSlop={8}>
+          <Text style={styles.exitText}>Keluar</Text>
         </Pressable>
       </View>
 
-      <ScrollView contentContainerStyle={styles.container}>
-        {/* Info Room & Kelas */}
-        <View style={styles.roomCard}>
-          <View style={styles.badgeRow}>
-            <View style={styles.modeBadge}>
-              <Text style={styles.modeBadgeText}>⚡ SPEED CLASH</Text>
-            </View>
-            <View style={styles.countBadge}>
-              <Ionicons name="people" size={14} color="#FDBA74" />
-              <Text style={styles.countBadgeText}>{room?.playerCount || 15} Siswa</Text>
-            </View>
+      <ScrollView contentContainerStyle={styles.container} showsVerticalScrollIndicator={false}>
+        <View style={styles.intro}>
+          <Eyebrow>
+            {mode} · {jumlah} siswa
+          </Eyebrow>
+          <Text style={styles.title}>{room?.title ?? 'Sesi kelas'}</Text>
+          <Text style={styles.subtitle}>
+            {room?.teacherName ?? 'Guru'} · {room?.chapter ?? ''}
+          </Text>
+        </View>
+
+        <View style={styles.waiting}>
+          <Animated.View style={[styles.waitingDot, { opacity: pulse }]} />
+          <View style={styles.waitingBody}>
+            <Text style={styles.waitingTitle}>Menunggu guru menekan Mulai</Text>
+            <Text style={styles.waitingSub}>Soal pertama akan muncul di HP dan smartboard bersamaan.</Text>
           </View>
-          <Text style={styles.roomTitle}>{room?.title || 'Speed Clash Matematika'}</Text>
-          <Text style={styles.roomSubtitle}>
-            Guru: <Text style={styles.boldText}>{room?.teacherName || 'Guru Kelas'}</Text> · {room?.chapter || 'Bab 3'}
-          </Text>
         </View>
 
-        {/* Status Menunggu */}
-        <View style={styles.waitingBox}>
-          <View style={styles.pulseDot} />
-          <Text style={styles.waitingTitle}>Menunggu guru memulai permainan...</Text>
-          <Text style={styles.waitingSub}>
-            Layar smartboard kelas akan menampilkan hitungan mundur saat dimulai.
-          </Text>
+        <View style={styles.sectionHeader}>
+          <Text style={styles.sectionTitle}>Di lobi</Text>
+          <Text style={styles.sectionCount}>{participants.length}</Text>
         </View>
-
-        {/* Tips Box */}
-        <View style={styles.tipsBox}>
-          <Ionicons name="bulb-outline" size={18} color="#F59E0B" />
-          <Text style={styles.tipsText}>{RANDOM_TIPS[tipIndex]}</Text>
-        </View>
-
-        {/* Grid Peserta */}
-        <View style={styles.participantsSection}>
-          <Text style={styles.sectionTitle}>Teman yang Sudah Masuk</Text>
-          <View style={styles.avatarGrid}>
-            {participants.map((player) => (
-              <View
-                key={player.id}
-                style={[
-                  styles.avatarCard,
-                  player.isMe && styles.myAvatarCard,
-                ]}
-              >
-                <View style={[styles.avatarCircle, { backgroundColor: player.color }]}>
-                  <Text style={styles.avatarInitial}>{player.name[0]}</Text>
-                </View>
-                <Text
-                  numberOfLines={1}
-                  style={[
-                    styles.avatarName,
-                    player.isMe && styles.myAvatarName,
-                  ]}
-                >
-                  {player.name}
-                </Text>
-                {player.isMe && (
-                  <View style={styles.mePill}>
-                    <Text style={styles.mePillText}>Kamu</Text>
-                  </View>
-                )}
+        <View style={styles.grid}>
+          {participants.map((p) => (
+            <View key={p.id} style={styles.person}>
+              <View style={[styles.ring, p.isMe && styles.ringMe]}>
+                <MaskotAvatar maskot={p.maskot} nama={p.name} size={52} />
               </View>
-            ))}
-          </View>
+              <Text numberOfLines={1} style={[styles.personName, p.isMe && styles.personNameMe]}>
+                {p.isMe ? 'Kamu' : p.name.split(' ')[0]}
+              </Text>
+            </View>
+          ))}
         </View>
       </ScrollView>
+
+      <View style={styles.footer}>
+        <Ionicons name="phone-portrait-outline" size={14} color={Colors.textMuted} />
+        <Text style={styles.footerText}>Jangan tutup aplikasi selama permainan berlangsung.</Text>
+      </View>
     </SafeAreaView>
   );
 }
@@ -166,196 +129,146 @@ const styles = StyleSheet.create({
   },
   header: {
     flexDirection: 'row',
-    justifyContent: 'space-between',
     alignItems: 'center',
+    justifyContent: 'space-between',
     paddingHorizontal: Spacing.xl,
-    paddingVertical: Spacing.md,
+    paddingTop: Spacing.sm,
+    paddingBottom: Spacing.md,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderBottomColor: Colors.borderStrong,
   },
-  roomTag: {
-    backgroundColor: Colors.arenaSurface,
-    paddingVertical: 6,
-    paddingHorizontal: 12,
-    borderRadius: Radius.md,
-    borderWidth: 1,
-    borderColor: Colors.arenaBorder,
-  },
-  roomTagLabel: {
-    color: Colors.arenaTextSecondary,
+  codeLabel: {
+    fontFamily: Fonts.bodyBold,
     fontSize: 10,
-    fontWeight: '700',
+    letterSpacing: 1.4,
+    textTransform: 'uppercase',
+    color: Colors.textMuted,
   },
-  roomTagCode: {
-    color: '#FDBA74',
-    fontSize: 16,
-    fontWeight: '900',
-    letterSpacing: 1,
+  code: {
+    fontFamily: Fonts.display,
+    fontSize: 22,
+    letterSpacing: 2,
+    color: Colors.primary,
   },
   exitButton: {
-    width: 40,
-    height: 40,
-    borderRadius: Radius.md,
-    backgroundColor: Colors.arenaSurface,
-    justifyContent: 'center',
-    alignItems: 'center',
+    borderWidth: 1,
+    borderColor: Colors.borderStrong,
+    borderRadius: Radius.sm,
+    paddingHorizontal: 12,
+    paddingVertical: 7,
+  },
+  exitText: {
+    fontFamily: Fonts.bodySemi,
+    fontSize: 13,
+    color: Colors.textSecondary,
   },
   container: {
     paddingHorizontal: Spacing.xl,
-    paddingBottom: Spacing.xxl,
-    gap: Spacing.lg,
+    paddingTop: Spacing.xl,
+    paddingBottom: Spacing.xxxl,
+    gap: Spacing.xl,
   },
-  roomCard: {
-    backgroundColor: Colors.arenaSurface,
-    borderWidth: 1,
-    borderColor: Colors.arenaBorder,
-    borderRadius: Radius.xl,
-    padding: Spacing.xl,
-    gap: Spacing.xs,
-  },
-  badgeRow: {
-    flexDirection: 'row',
-    gap: Spacing.sm,
-    marginBottom: Spacing.xs,
-  },
-  modeBadge: {
-    backgroundColor: 'rgba(249, 115, 22, 0.15)',
-    paddingVertical: 4,
-    paddingHorizontal: 8,
-    borderRadius: Radius.pill,
-  },
-  modeBadgeText: {
-    color: Colors.orange,
-    fontSize: 11,
-    fontWeight: '800',
-  },
-  countBadge: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 4,
-    backgroundColor: 'rgba(255, 255, 255, 0.05)',
-    paddingVertical: 4,
-    paddingHorizontal: 8,
-    borderRadius: Radius.pill,
-  },
-  countBadgeText: {
-    color: '#FDBA74',
-    fontSize: 11,
-    fontWeight: '700',
-  },
-  roomTitle: {
-    color: Colors.arenaTextPrimary,
-    fontSize: 20,
-    fontWeight: '800',
-  },
-  roomSubtitle: {
-    color: Colors.arenaTextSecondary,
-    fontSize: 13,
-  },
-  boldText: {
-    fontWeight: '700',
-    color: Colors.arenaTextPrimary,
-  },
-  waitingBox: {
-    alignItems: 'center',
-    backgroundColor: Colors.arenaSurfaceElevated,
-    borderWidth: 1,
-    borderColor: Colors.arenaBorder,
-    borderRadius: Radius.lg,
-    padding: Spacing.xl,
+  intro: {
     gap: 6,
   },
-  pulseDot: {
-    width: 12,
-    height: 12,
-    borderRadius: 6,
-    backgroundColor: '#10B981',
-    marginBottom: 4,
+  title: {
+    fontFamily: Fonts.display,
+    fontSize: 30,
+    lineHeight: 33,
+    letterSpacing: -0.8,
+    color: Colors.textPrimary,
+  },
+  subtitle: {
+    fontFamily: Fonts.body,
+    fontSize: 14,
+    color: Colors.textSecondary,
+  },
+  waiting: {
+    flexDirection: 'row',
+    gap: Spacing.md,
+    paddingVertical: Spacing.lg,
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderColor: Colors.borderStrong,
+  },
+  waitingDot: {
+    marginTop: 5,
+    width: 10,
+    height: 10,
+    borderRadius: 5,
+    backgroundColor: Colors.success,
+  },
+  waitingBody: {
+    flex: 1,
+    gap: 4,
   },
   waitingTitle: {
-    color: Colors.arenaTextPrimary,
-    fontSize: 15,
-    fontWeight: '800',
-    textAlign: 'center',
+    fontFamily: Fonts.bodyBold,
+    fontSize: 16,
+    color: Colors.textPrimary,
   },
   waitingSub: {
-    color: Colors.arenaTextSecondary,
-    fontSize: 12,
-    textAlign: 'center',
-    lineHeight: 16,
+    fontFamily: Fonts.body,
+    fontSize: 13,
+    lineHeight: 19,
+    color: Colors.textSecondary,
   },
-  tipsBox: {
+  sectionHeader: {
     flexDirection: 'row',
-    alignItems: 'center',
+    alignItems: 'baseline',
     gap: Spacing.sm,
-    backgroundColor: 'rgba(245, 158, 11, 0.08)',
-    borderWidth: 1,
-    borderColor: 'rgba(245, 158, 11, 0.25)',
-    borderRadius: Radius.lg,
-    padding: Spacing.md,
-  },
-  tipsText: {
-    color: '#FCD34D',
-    fontSize: 12,
-    fontWeight: '600',
-    flex: 1,
-  },
-  participantsSection: {
-    gap: Spacing.md,
+    marginBottom: -Spacing.sm,
   },
   sectionTitle: {
-    color: Colors.arenaTextSecondary,
-    fontSize: 13,
-    fontWeight: '700',
+    fontFamily: Fonts.display,
+    fontSize: 22,
+    letterSpacing: -0.4,
+    color: Colors.textPrimary,
   },
-  avatarGrid: {
+  sectionCount: {
+    fontFamily: Fonts.display,
+    fontSize: 22,
+    color: Colors.textMuted,
+  },
+  grid: {
     flexDirection: 'row',
     flexWrap: 'wrap',
-    gap: Spacing.md,
+    rowGap: Spacing.lg,
   },
-  avatarCard: {
-    width: '30%',
-    backgroundColor: Colors.arenaSurface,
-    borderWidth: 1,
-    borderColor: Colors.arenaBorder,
-    borderRadius: Radius.lg,
-    paddingVertical: 12,
-    paddingHorizontal: 8,
+  person: {
+    width: '25%',
     alignItems: 'center',
     gap: 6,
   },
-  myAvatarCard: {
-    borderColor: Colors.orange,
-    backgroundColor: 'rgba(249, 115, 22, 0.1)',
+  ring: {
+    padding: 3,
+    borderRadius: 32,
+    borderWidth: 2,
+    borderColor: 'transparent',
   },
-  avatarCircle: {
-    width: 44,
-    height: 44,
-    borderRadius: 22,
-    justifyContent: 'center',
-    alignItems: 'center',
+  ringMe: {
+    borderColor: Colors.primary,
   },
-  avatarInitial: {
-    color: '#FFFFFF',
-    fontSize: 18,
-    fontWeight: '800',
-  },
-  avatarName: {
-    color: Colors.arenaTextSecondary,
+  personName: {
+    fontFamily: Fonts.bodySemi,
     fontSize: 12,
-    fontWeight: '600',
+    color: Colors.textSecondary,
+    maxWidth: 76,
   },
-  myAvatarName: {
-    color: Colors.arenaTextPrimary,
-    fontWeight: '800',
+  personNameMe: {
+    fontFamily: Fonts.bodyBold,
+    color: Colors.primary,
   },
-  mePill: {
-    backgroundColor: Colors.orange,
-    paddingVertical: 2,
-    paddingHorizontal: 6,
-    borderRadius: Radius.pill,
+  footer: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+    paddingVertical: Spacing.md,
   },
-  mePillText: {
-    color: '#FFFFFF',
-    fontSize: 9,
-    fontWeight: '800',
+  footerText: {
+    fontFamily: Fonts.body,
+    fontSize: 12,
+    color: Colors.textMuted,
   },
 });

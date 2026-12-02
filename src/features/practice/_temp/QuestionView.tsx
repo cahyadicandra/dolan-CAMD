@@ -1,8 +1,10 @@
 import { Ionicons } from '@expo/vector-icons';
 import React from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
-import { Colors, Radius, Shadows, Spacing } from '../../../constants/theme';
+import { Petak } from '../../../components/ui/Petak';
+import { Colors, Fonts, Palette, Radius, Spacing } from '../../../constants/theme';
 import type { AnswerKey, QuizQuestion } from '../../../types';
+import { isJawabanBenar, kunciSebagaiArray } from '../../../utils/soal';
 
 interface QuestionViewProps {
   question: QuizQuestion;
@@ -15,10 +17,14 @@ interface QuestionViewProps {
   isLastQuestion: boolean;
 }
 
-/**
- * Stub sementara untuk QuestionView (mode="offline", tema terang).
- * Akan diganti dengan QuestionView resmi dari src/features/speed milik Mardi.
- */
+const WARNA: Record<AnswerKey, string> = {
+  A: Palette.tileA,
+  B: Palette.tileB,
+  C: Palette.tileC,
+  D: Palette.tileD,
+};
+
+/** Soal latihan mandiri: opsi petak memanjang, umpan balik + pembahasan langsung setelah menjawab. */
 export function QuestionView({
   question,
   currentIndex,
@@ -28,115 +34,64 @@ export function QuestionView({
   onNextPress,
   isLastQuestion,
 }: QuestionViewProps) {
-  const hasAnswered = selectedKey !== null;
-  const isCorrect = selectedKey === question.correctKey;
+  const answered = selectedKey !== null;
+  const benar = isJawabanBenar(question.correctKey, selectedKey);
+  const kunci = kunciSebagaiArray(question.correctKey);
 
   return (
     <View style={styles.container}>
-      {/* Progress */}
-      <View style={styles.progressHeader}>
-        <Text style={styles.progressText}>
-          Soal {currentIndex + 1} dari {totalQuestions}
-        </Text>
-        <Text style={styles.pointsBadge}>+{question.basePoints} poin</Text>
+      {/* Langkah: satu garis per soal */}
+      <View style={styles.steps}>
+        {Array.from({ length: totalQuestions }).map((_, i) => (
+          <View
+            key={i}
+            style={[styles.step, i < currentIndex && styles.stepDone, i === currentIndex && styles.stepNow]}
+          />
+        ))}
       </View>
+      <Text style={styles.counter}>
+        Soal {currentIndex + 1} dari {totalQuestions}
+      </Text>
 
-      <View style={styles.progressTrack}>
-        <View
-          style={[
-            styles.progressFill,
-            { width: `${((currentIndex + 1) / totalQuestions) * 100}%` },
-          ]}
-        />
-      </View>
+      <Text style={styles.questionText}>{question.question}</Text>
 
-      {/* Question Card */}
-      <View style={styles.questionCard}>
-        <Text style={styles.questionText}>{question.question}</Text>
-      </View>
-
-      {/* Options */}
-      <View style={styles.optionsList}>
+      <View style={styles.options}>
         {question.options.map((opt) => {
-          const isSelected = selectedKey === opt.key;
-          const isOptionCorrect = opt.key === question.correctKey;
-          const showCorrect = hasAnswered && isOptionCorrect;
-          const showWrong = hasAnswered && isSelected && !isOptionCorrect;
-
+          const dipilih = selectedKey === opt.key;
+          const kunciIni = kunci.includes(opt.key);
+          const redup = answered && !kunciIni && !dipilih;
           return (
             <Pressable
               key={opt.key}
-              disabled={hasAnswered}
+              disabled={answered}
               onPress={() => onSelectAnswer(opt.key)}
-              style={({ pressed }) => [
-                styles.optionCard,
-                showCorrect && styles.optionCorrect,
-                showWrong && styles.optionWrong,
-                pressed && !hasAnswered && styles.pressed,
-              ]}
+              style={({ pressed }) => [redup && styles.dim, pressed && !answered && styles.pressed]}
             >
-              <View
-                style={[
-                  styles.optionKeyBox,
-                  showCorrect && styles.keyCorrect,
-                  showWrong && styles.keyWrong,
-                ]}
-              >
-                <Text
-                  style={[
-                    styles.optionKeyText,
-                    (showCorrect || showWrong) && styles.optionKeyTextActive,
-                  ]}
-                >
-                  {opt.key}
-                </Text>
-              </View>
-              <Text style={styles.optionLabel}>{opt.label}</Text>
-              {showCorrect ? (
-                <Ionicons
-                  name="checkmark-circle"
-                  size={20}
-                  color={Colors.success}
-                />
-              ) : null}
-              {showWrong ? (
-                <Ionicons
-                  name="close-circle"
-                  size={20}
-                  color={Colors.danger}
-                />
-              ) : null}
+              <Petak color={WARNA[opt.key]} radius={16} depth={5} style={styles.option}>
+                {answered && kunciIni ? <View pointerEvents="none" style={styles.ringCorrect} /> : null}
+                <View style={[styles.keyBox, dipilih && styles.keyBoxPicked]}>
+                  <Text style={[styles.key, dipilih && styles.keyPicked]}>{opt.key}</Text>
+                </View>
+                <Text style={styles.optionLabel}>{opt.label}</Text>
+                {answered && kunciIni ? <Ionicons name="checkmark" size={22} color={Palette.ink} /> : null}
+                {answered && dipilih && !kunciIni ? <Ionicons name="close" size={22} color={Palette.ink} /> : null}
+              </Petak>
             </Pressable>
           );
         })}
       </View>
 
-      {/* Explanation & Next Button */}
-      {hasAnswered ? (
-        <View style={styles.feedbackSection}>
-          <View
-            style={[
-              styles.explanationCard,
-              isCorrect ? styles.explanationCorrect : styles.explanationWrong,
-            ]}
-          >
-            <Text style={styles.explanationTitle}>
-              {isCorrect ? 'Jawaban benar!' : 'Belum tepat'}
-            </Text>
-            <Text style={styles.explanationBody}>{question.explanation}</Text>
+      {answered ? (
+        <View style={styles.feedback}>
+          <Text style={[styles.verdict, { color: benar ? Colors.success : Colors.danger }]}>
+            {benar ? 'Benar.' : 'Belum tepat.'}
+          </Text>
+          <View style={styles.explain}>
+            <Text style={styles.explainLabel}>Pembahasan</Text>
+            <Text style={styles.explainText}>{question.explanation}</Text>
           </View>
-
-          <Pressable
-            onPress={onNextPress}
-            style={({ pressed }) => [
-              styles.nextButton,
-              pressed && styles.pressed,
-            ]}
-          >
-            <Text style={styles.nextButtonText}>
-              {isLastQuestion ? 'Lihat hasil' : 'Soal berikutnya'}
-            </Text>
-            <Ionicons name="arrow-forward" size={18} color={Colors.surface} />
+          <Pressable onPress={onNextPress} style={({ pressed }) => [styles.nextButton, pressed && styles.pressed]}>
+            <Text style={styles.nextButtonText}>{isLastQuestion ? 'Lihat hasil' : 'Soal berikutnya'}</Text>
           </Pressable>
         </View>
       ) : null}
@@ -144,145 +99,127 @@ export function QuestionView({
   );
 }
 
+const INK = Palette.ink;
+
 const styles = StyleSheet.create({
   container: {
-    gap: Spacing.md,
+    gap: Spacing.lg,
   },
-  progressHeader: {
+  steps: {
     flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
+    gap: 4,
   },
-  progressText: {
-    fontSize: 13,
-    fontWeight: '700',
-    color: Colors.textSecondary,
+  step: {
+    flex: 1,
+    height: 4,
+    borderRadius: 2,
+    backgroundColor: 'rgba(255,255,255,0.1)',
   },
-  pointsBadge: {
-    fontSize: 12,
-    fontWeight: '700',
-    color: Colors.primary,
-    backgroundColor: Colors.primaryLight,
-    paddingHorizontal: Spacing.sm,
-    paddingVertical: 4,
-    borderRadius: Radius.pill,
-  },
-  progressTrack: {
-    height: 6,
-    backgroundColor: Colors.border,
-    borderRadius: Radius.pill,
-    overflow: 'hidden',
-  },
-  progressFill: {
-    height: '100%',
-    backgroundColor: Colors.primary,
-    borderRadius: Radius.pill,
-  },
-  questionCard: {
-    backgroundColor: Colors.surface,
-    borderRadius: Radius.xl,
-    padding: Spacing.xl,
-    ...Shadows.card,
-  },
-  questionText: {
-    fontSize: 17,
-    fontWeight: '700',
-    color: Colors.textPrimary,
-    lineHeight: 25,
-  },
-  optionsList: {
-    gap: Spacing.sm,
-  },
-  optionCard: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: Colors.surface,
-    borderRadius: Radius.lg,
-    padding: Spacing.md,
-    borderWidth: 1.5,
-    borderColor: Colors.border,
-    gap: Spacing.md,
-  },
-  optionCorrect: {
-    borderColor: Colors.success,
-    backgroundColor: Colors.successLight,
-  },
-  optionWrong: {
-    borderColor: Colors.danger,
-    backgroundColor: Colors.dangerLight,
-  },
-  optionKeyBox: {
-    width: 32,
-    height: 32,
-    borderRadius: Radius.sm,
-    backgroundColor: Colors.surfaceMuted,
-    justifyContent: 'center',
-    alignItems: 'center',
-  },
-  keyCorrect: {
+  stepDone: {
     backgroundColor: Colors.success,
   },
-  keyWrong: {
-    backgroundColor: Colors.danger,
+  stepNow: {
+    backgroundColor: Colors.primary,
   },
-  optionKeyText: {
-    fontSize: 14,
-    fontWeight: '800',
+  counter: {
+    marginTop: -Spacing.sm,
+    fontFamily: Fonts.bodySemi,
+    fontSize: 12,
+    color: Colors.textMuted,
+  },
+  questionText: {
+    fontFamily: Fonts.display,
+    fontSize: 24,
+    lineHeight: 29,
+    letterSpacing: -0.5,
     color: Colors.textPrimary,
   },
-  optionKeyTextActive: {
-    color: Colors.surface,
+  options: {
+    gap: Spacing.sm,
+  },
+  dim: {
+    opacity: 0.35,
+  },
+  pressed: {
+    transform: [{ translateY: 2 }],
+  },
+  option: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: Spacing.md,
+    paddingHorizontal: 14,
+    paddingVertical: 12,
+    minHeight: 62,
+  },
+  ringCorrect: {
+    ...StyleSheet.absoluteFill,
+    borderRadius: 16,
+    borderWidth: 4,
+    borderColor: Palette.text,
+  },
+  keyBox: {
+    width: 36,
+    height: 36,
+    borderRadius: 10,
+    backgroundColor: 'rgba(18, 15, 43, 0.18)',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  keyBoxPicked: {
+    backgroundColor: INK,
+  },
+  key: {
+    fontFamily: Fonts.display,
+    fontSize: 18,
+    color: INK,
+  },
+  keyPicked: {
+    color: Palette.text,
   },
   optionLabel: {
     flex: 1,
-    fontSize: 14,
-    fontWeight: '600',
+    fontFamily: Fonts.bodyExtra,
+    fontSize: 16,
+    color: INK,
+  },
+  feedback: {
+    gap: Spacing.lg,
+  },
+  verdict: {
+    fontFamily: Fonts.display,
+    fontSize: 28,
+    letterSpacing: -0.6,
+  },
+  explain: {
+    gap: Spacing.sm,
+    paddingLeft: Spacing.md,
+    borderLeftWidth: 3,
+    borderLeftColor: Colors.primary,
+  },
+  explainLabel: {
+    fontFamily: Fonts.bodyBold,
+    fontSize: 11,
+    letterSpacing: 1.4,
+    textTransform: 'uppercase',
+    color: Colors.textMuted,
+  },
+  explainText: {
+    fontFamily: Fonts.bodyMedium,
+    fontSize: 15,
+    lineHeight: 22,
     color: Colors.textPrimary,
-  },
-  pressed: {
-    opacity: 0.9,
-  },
-  feedbackSection: {
-    gap: Spacing.md,
-    marginTop: Spacing.xs,
-  },
-  explanationCard: {
-    borderRadius: Radius.lg,
-    padding: Spacing.lg,
-    borderWidth: 1,
-  },
-  explanationCorrect: {
-    backgroundColor: Colors.successLight,
-    borderColor: Colors.success,
-  },
-  explanationWrong: {
-    backgroundColor: Colors.dangerLight,
-    borderColor: Colors.danger,
-  },
-  explanationTitle: {
-    fontSize: 14,
-    fontWeight: '800',
-    color: Colors.textPrimary,
-    marginBottom: 4,
-  },
-  explanationBody: {
-    fontSize: 13,
-    color: Colors.textPrimary,
-    lineHeight: 19,
   },
   nextButton: {
     backgroundColor: Colors.primary,
-    borderRadius: Radius.pill,
-    paddingVertical: 14,
-    paddingHorizontal: Spacing.xl,
-    flexDirection: 'row',
+    borderRadius: Radius.lg,
+    paddingVertical: 16,
     alignItems: 'center',
-    justifyContent: 'center',
-    gap: Spacing.sm,
+    borderBottomWidth: 4,
+    borderBottomColor: 'rgba(0,0,0,0.18)',
   },
   nextButtonText: {
-    color: Colors.surface,
-    fontSize: 15,
-    fontWeight: '700',
+    fontFamily: Fonts.bodyExtra,
+    fontSize: 16,
+    color: Colors.onPrimary,
   },
 });

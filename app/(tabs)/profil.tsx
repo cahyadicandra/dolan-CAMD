@@ -11,12 +11,15 @@ import {
   View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { Colors, Radius, Shadows, Spacing } from '../../src/constants/theme';
+import { Eyebrow } from '../../src/components/ui/Typo';
+import { useAuth } from '../../src/context/AuthContext';
+import { Colors, Radius, Shadows, Spacing, Fonts, Palette } from '../../src/constants/theme';
 import { ProfileAvatar } from '../../src/features/profile/components/ProfileAvatar';
 import {
   getBadges,
   getGameHistory,
   getStudentProfile,
+  sinkronkanAkun,
   updateStudentProfile,
   type EditableStudentProfile,
 } from '../../src/services/profileService';
@@ -24,11 +27,15 @@ import type { BadgeItem, GameHistoryItem } from '../../src/types/home';
 
 export default function ProfilScreen() {
   const router = useRouter();
+  const { akun, keluar } = useAuth();
+  const kelas = akun?.kelas ?? null;
   const [profile, setProfile] = useState<EditableStudentProfile | null>(null);
   const [badges, setBadges] = useState<BadgeItem[]>([]);
   const [history, setHistory] = useState<GameHistoryItem[]>([]);
 
   const loadProfileData = useCallback(async () => {
+    // pastikan profil sudah memakai akun terbaru sebelum dibaca
+    sinkronkanAkun(akun);
     const [p, b, h] = await Promise.all([
       getStudentProfile(),
       getBadges(),
@@ -37,7 +44,7 @@ export default function ProfilScreen() {
     setProfile(p);
     setBadges(b);
     setHistory(h);
-  }, []);
+  }, [akun]);
 
   useFocusEffect(
     useCallback(() => {
@@ -62,13 +69,16 @@ export default function ProfilScreen() {
   const handleLogout = () => {
     Alert.alert(
       'Keluar dari akun?',
-      'Sesi saat ini akan direset dan kembali ke layar awal.',
+      'Kamu perlu masuk lagi dengan email dan kata sandi.',
       [
         { text: 'Batal', style: 'cancel' },
         {
           text: 'Keluar',
           style: 'destructive',
-          onPress: () => router.replace('/'),
+          onPress: async () => {
+            await keluar();
+            router.replace('/(auth)/masuk');
+          },
         },
       ],
     );
@@ -82,79 +92,61 @@ export default function ProfilScreen() {
         contentContainerStyle={styles.content}
         showsVerticalScrollIndicator={false}
       >
-        {/* Header Profil */}
-        <View style={styles.profileCard}>
-          <View
-            style={[
-              styles.cardAccentStrip,
-              { backgroundColor: profile.cardAccentColor },
-            ]}
-          />
-          <ProfileAvatar
-            initials={profile.initials}
-            avatarMode={profile.avatarMode}
-            avatarColor={profile.avatarColor}
-            avatarEmoji={profile.avatarEmoji}
-            frameId={profile.frameId}
-            size={84}
-          />
-          <Text style={styles.nickname}>{profile.nickname}</Text>
-          <Text style={styles.fullName}>{profile.fullName}</Text>
-          <Text style={styles.meta}>
-            {profile.className} · {profile.schoolName}
-          </Text>
-          {profile.bio ? <Text style={styles.bio}>{profile.bio}</Text> : null}
-
-          {profile.favoriteSubjects.length > 0 ? (
-            <View style={styles.favRow}>
-              {profile.favoriteSubjects.map((sub) => (
-                <View key={sub} style={styles.favChip}>
-                  <Text style={styles.favChipText}>{sub}</Text>
-                </View>
-              ))}
+        {/* Header profil */}
+        <View style={styles.header}>
+          <View style={styles.headerRow}>
+            <ProfileAvatar
+              initials={profile.initials}
+              avatarMode={profile.avatarMode}
+              avatarColor={profile.avatarColor}
+              avatarEmoji={profile.avatarEmoji}
+              frameId={profile.frameId}
+              size={72}
+            />
+            <View style={styles.headerText}>
+              <Eyebrow numberOfLines={1} style={!kelas && { color: Colors.textMuted }}>
+                {kelas ? `${kelas.nama} · ${kelas.sekolah.nama}` : 'Belum gabung kelas'}
+              </Eyebrow>
+              <Text style={styles.nickname}>{profile.nickname}</Text>
+              <Text style={styles.fullName}>{akun?.email ?? profile.fullName}</Text>
             </View>
+          </View>
+
+          {profile.bio ? <Text style={styles.bio}>{profile.bio}</Text> : null}
+          {profile.favoriteSubjects.length > 0 ? (
+            <Text style={styles.favLine}>
+              Mapel favorit: <Text style={styles.favStrong}>{profile.favoriteSubjects.join(', ')}</Text>
+            </Text>
           ) : null}
 
           <Pressable
             onPress={() => router.push('/profil/edit' as never)}
-            style={({ pressed }) => [
-              styles.editButton,
-              pressed && styles.pressed,
-            ]}
+            style={({ pressed }) => [styles.editButton, pressed && styles.pressed]}
           >
-            <Ionicons name="create-outline" size={16} color={Colors.primary} />
-            <Text style={styles.editButtonText}>Edit profil</Text>
+            <Text style={styles.editButtonText}>Ubah profil</Text>
           </Pressable>
         </View>
 
-        {/* Ringkasan Statistik */}
+        {/* Ringkasan, satu strip */}
         <View style={styles.summaryCard}>
           <View style={styles.summaryItem}>
             <Text style={styles.summaryValue}>{profile.weeklyPoints}</Text>
-            <Text style={styles.summaryLabel}>Poin Minggu</Text>
+            <Text style={styles.summaryLabel}>poin minggu ini</Text>
           </View>
           <View style={styles.divider} />
           <View style={styles.summaryItem}>
-            <Text style={styles.summaryValue}>#{profile.classRank}</Text>
-            <Text style={styles.summaryLabel}>Peringkat</Text>
+            <Text style={styles.summaryValue}>{kelas ? `#${profile.classRank}` : '–'}</Text>
+            <Text style={styles.summaryLabel}>di kelas</Text>
           </View>
           <View style={styles.divider} />
           <View style={styles.summaryItem}>
-            <Text style={styles.summaryValue}>{profile.streakDays} Hari</Text>
-            <Text style={styles.summaryLabel}>Beruntun</Text>
+            <Text style={styles.summaryValue}>{profile.accuracyPercent}%</Text>
+            <Text style={styles.summaryLabel}>akurasi</Text>
           </View>
         </View>
-
-        <View style={styles.extraStatsRow}>
-          <View style={styles.extraStatBox}>
-            <Text style={styles.extraStatValue}>{profile.totalGames}</Text>
-            <Text style={styles.extraStatLabel}>Total game dimainkan</Text>
-          </View>
-          <View style={styles.extraStatBox}>
-            <Text style={styles.extraStatValue}>{profile.accuracyPercent}%</Text>
-            <Text style={styles.extraStatLabel}>Rata-rata akurasi</Text>
-          </View>
-        </View>
+        <Text style={styles.summaryFoot}>
+          {profile.totalGames} game dimainkan · {profile.streakDays} hari beruntun
+        </Text>
 
         {/* Lencana */}
         <View style={styles.section}>
@@ -177,18 +169,21 @@ export default function ProfilScreen() {
                   <Ionicons
                     name={badge.iconName as keyof typeof Ionicons.glyphMap}
                     size={22}
-                    color={badge.unlocked ? Colors.warning : Colors.textMuted}
+                    color={badge.unlocked ? Palette.ink : Colors.textMuted}
                   />
                 </View>
-                <Text
-                  style={[
-                    styles.badgeName,
-                    !badge.unlocked && styles.badgeTextLocked,
-                  ]}
-                >
-                  {badge.name}
-                </Text>
-                <Text style={styles.badgeDesc}>{badge.description}</Text>
+                <View style={styles.badgeBody}>
+                  <Text
+                    style={[
+                      styles.badgeName,
+                      !badge.unlocked && styles.badgeTextLocked,
+                    ]}
+                  >
+                    {badge.name}
+                  </Text>
+                  <Text style={styles.badgeDesc}>{badge.description}</Text>
+                </View>
+                {!badge.unlocked ? <Ionicons name="lock-closed" size={14} color={Colors.textMuted} /> : null}
               </View>
             ))}
           </View>
@@ -211,6 +206,23 @@ export default function ProfilScreen() {
               </View>
             ))}
           </View>
+        </View>
+
+        {/* Kelas & sekolah (dari QR guru) */}
+        <View style={styles.section}>
+          <Text style={styles.sectionTitle}>Kelas</Text>
+          <Pressable
+            onPress={() => router.push('/kelas/gabung' as never)}
+            style={({ pressed }) => [styles.historyRow, pressed && styles.pressed]}
+          >
+            <View style={styles.historyBody}>
+              <Text style={styles.historyTitle}>{kelas ? kelas.nama : 'Belum gabung kelas'}</Text>
+              <Text style={styles.historyMeta}>
+                {kelas ? kelas.sekolah.nama : 'Pindai QR kelas dari guru untuk bergabung'}
+              </Text>
+            </View>
+            <Text style={styles.kelasAction}>{kelas ? 'Kelola' : 'Gabung'}</Text>
+          </Pressable>
         </View>
 
         {/* Pengaturan */}
@@ -260,9 +272,10 @@ const styles = StyleSheet.create({
     backgroundColor: Colors.background,
   },
   content: {
-    padding: Spacing.lg,
+    paddingHorizontal: Spacing.xl,
+    paddingTop: Spacing.lg,
     paddingBottom: Spacing.xxxl,
-    gap: Spacing.lg,
+    gap: Spacing.xl,
   },
   profileCard: {
     backgroundColor: Colors.surface,
@@ -280,27 +293,28 @@ const styles = StyleSheet.create({
     height: 6,
   },
   nickname: {
-    fontSize: 22,
-    fontWeight: '800',
+    fontFamily: Fonts.display,
+    fontSize: 32,
+    lineHeight: 34,
+    letterSpacing: -1,
     color: Colors.textPrimary,
-    marginTop: Spacing.md,
   },
   fullName: {
+    fontFamily: Fonts.body,
     fontSize: 13,
-    fontWeight: '600',
     color: Colors.textSecondary,
-    marginTop: 2,
   },
   meta: {
+    fontFamily: Fonts.body,
     fontSize: 13,
     color: Colors.textSecondary,
     marginTop: 2,
   },
   bio: {
-    fontSize: 13,
+    fontFamily: Fonts.body,
+    fontSize: 14,
+    lineHeight: 20,
     color: Colors.textPrimary,
-    textAlign: 'center',
-    marginTop: Spacing.sm,
   },
   favRow: {
     flexDirection: 'row',
@@ -316,52 +330,48 @@ const styles = StyleSheet.create({
     borderRadius: Radius.pill,
   },
   favChipText: {
+    fontFamily: Fonts.bodyBold,
     fontSize: 11,
-    fontWeight: '700',
     color: Colors.primary,
   },
   editButton: {
-    marginTop: Spacing.lg,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-    paddingHorizontal: Spacing.lg,
-    paddingVertical: 8,
-    borderRadius: Radius.pill,
+    alignSelf: 'flex-start',
     borderWidth: 1,
-    borderColor: Colors.primary,
-    backgroundColor: Colors.primaryLight,
+    borderColor: Colors.borderStrong,
+    borderRadius: Radius.sm,
+    paddingHorizontal: 14,
+    paddingVertical: 8,
   },
   editButtonText: {
+    fontFamily: Fonts.bodySemi,
     fontSize: 13,
-    fontWeight: '700',
-    color: Colors.primary,
+    color: Colors.textPrimary,
   },
   summaryCard: {
     flexDirection: 'row',
-    backgroundColor: Colors.surface,
-    borderRadius: Radius.xl,
-    padding: Spacing.lg,
-    ...Shadows.card,
+    paddingVertical: Spacing.lg,
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderColor: Colors.borderStrong,
   },
   summaryItem: {
     flex: 1,
-    alignItems: 'center',
   },
   summaryValue: {
-    fontSize: 18,
-    fontWeight: '800',
+    fontFamily: Fonts.display,
+    fontSize: 26,
+    letterSpacing: -0.6,
     color: Colors.textPrimary,
   },
   summaryLabel: {
-    fontSize: 11,
+    fontFamily: Fonts.bodyMedium,
+    fontSize: 12,
     color: Colors.textSecondary,
-    marginTop: 4,
-    textAlign: 'center',
   },
   divider: {
-    width: 1,
-    backgroundColor: Colors.border,
+    width: StyleSheet.hairlineWidth,
+    backgroundColor: Colors.borderStrong,
+    marginHorizontal: Spacing.md,
   },
   extraStatsRow: {
     flexDirection: 'row',
@@ -375,11 +385,12 @@ const styles = StyleSheet.create({
     ...Shadows.card,
   },
   extraStatValue: {
+    fontFamily: Fonts.bodyExtra,
     fontSize: 18,
-    fontWeight: '800',
     color: Colors.primary,
   },
   extraStatLabel: {
+    fontFamily: Fonts.body,
     fontSize: 12,
     color: Colors.textSecondary,
     marginTop: 2,
@@ -388,116 +399,150 @@ const styles = StyleSheet.create({
     gap: Spacing.sm,
   },
   sectionTitle: {
-    fontSize: 16,
-    fontWeight: '800',
+    fontFamily: Fonts.display,
+    fontSize: 22,
+    letterSpacing: -0.4,
     color: Colors.textPrimary,
   },
   badgesGrid: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: Spacing.sm,
+    gap: 0,
   },
   badgeCard: {
-    width: '48.5%',
-    backgroundColor: Colors.surface,
-    borderRadius: Radius.lg,
-    padding: Spacing.md,
-    gap: 6,
-    ...Shadows.card,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: Spacing.md,
+    paddingVertical: 12,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderBottomColor: Colors.borderStrong,
   },
   badgeCardLocked: {
-    backgroundColor: Colors.surfaceMuted,
-    opacity: 0.75,
+    opacity: 0.55,
   },
   badgeIconCircle: {
     width: 40,
-    height: 40,
-    borderRadius: Radius.pill,
-    backgroundColor: Colors.warningLight,
-    justifyContent: 'center',
+    height: 42,
+    borderRadius: 11,
+    backgroundColor: Palette.tileB,
+    borderBottomWidth: 4,
+    borderBottomColor: 'rgba(0,0,0,0.16)',
     alignItems: 'center',
+    justifyContent: 'center',
   },
   badgeIconLocked: {
-    backgroundColor: Colors.border,
+    backgroundColor: Colors.surfaceMuted,
   },
   badgeName: {
-    fontSize: 14,
-    fontWeight: '700',
+    fontFamily: Fonts.bodyBold,
+    fontSize: 15,
     color: Colors.textPrimary,
   },
   badgeTextLocked: {
     color: Colors.textSecondary,
   },
   badgeDesc: {
-    fontSize: 11,
+    fontFamily: Fonts.body,
+    fontSize: 12,
+    lineHeight: 17,
     color: Colors.textSecondary,
-    lineHeight: 15,
   },
   historyList: {
-    gap: Spacing.sm,
+    gap: 0,
   },
   historyRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: Colors.surface,
-    borderRadius: Radius.lg,
-    padding: Spacing.md,
-    ...Shadows.card,
+    paddingVertical: 12,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderBottomColor: Colors.borderStrong,
   },
   historyBody: {
     flex: 1,
+    gap: 2,
   },
   historyTitle: {
-    fontSize: 14,
-    fontWeight: '700',
+    fontFamily: Fonts.bodyBold,
+    fontSize: 15,
     color: Colors.textPrimary,
   },
   historyMeta: {
+    fontFamily: Fonts.body,
     fontSize: 12,
     color: Colors.textSecondary,
-    marginTop: 2,
   },
   historyPoints: {
-    fontSize: 14,
-    fontWeight: '800',
+    fontFamily: Fonts.display,
+    fontSize: 18,
     color: Colors.success,
   },
   settingsCard: {
-    backgroundColor: Colors.surface,
-    borderRadius: Radius.lg,
-    paddingHorizontal: Spacing.lg,
-    ...Shadows.card,
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderColor: Colors.borderStrong,
   },
   settingRow: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    paddingVertical: Spacing.md,
+    paddingVertical: 12,
   },
   settingLabel: {
-    fontSize: 14,
-    fontWeight: '600',
+    fontFamily: Fonts.bodyMedium,
+    fontSize: 15,
     color: Colors.textPrimary,
   },
   settingDivider: {
-    height: 1,
-    backgroundColor: Colors.border,
+    height: StyleSheet.hairlineWidth,
+    backgroundColor: Colors.borderStrong,
   },
   logoutButton: {
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'center',
     gap: Spacing.sm,
-    backgroundColor: Colors.dangerLight,
-    borderRadius: Radius.lg,
-    padding: Spacing.lg,
+    alignSelf: 'flex-start',
+    paddingVertical: Spacing.sm,
   },
   logoutText: {
-    color: Colors.danger,
+    fontFamily: Fonts.bodySemi,
     fontSize: 14,
-    fontWeight: '700',
+    color: Colors.danger,
   },
   pressed: {
     opacity: 0.88,
+  },
+  header: {
+    gap: Spacing.md,
+  },
+  headerRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: Spacing.lg,
+  },
+  headerText: {
+    flex: 1,
+    gap: 2,
+  },
+  favLine: {
+    fontFamily: Fonts.body,
+    fontSize: 13,
+    color: Colors.textSecondary,
+  },
+  favStrong: {
+    fontFamily: Fonts.bodySemi,
+    color: Colors.textPrimary,
+  },
+  summaryFoot: {
+    marginTop: -Spacing.md,
+    fontFamily: Fonts.bodySemi,
+    fontSize: 12,
+    color: Colors.textMuted,
+  },
+  badgeBody: {
+    flex: 1,
+    gap: 2,
+  },
+  kelasAction: {
+    fontFamily: Fonts.bodyBold,
+    fontSize: 14,
+    color: Colors.primary,
   },
 });

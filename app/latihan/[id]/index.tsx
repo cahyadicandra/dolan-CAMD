@@ -2,21 +2,13 @@ import { Ionicons } from '@expo/vector-icons';
 import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import React, { useCallback, useState } from 'react';
-import {
-  ActivityIndicator,
-  Pressable,
-  ScrollView,
-  StyleSheet,
-  Text,
-  View,
-} from 'react-native';
+import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { Colors, Radius, Shadows, Spacing } from '../../../src/constants/theme';
+import { Petak } from '../../../src/components/ui/Petak';
+import { Eyebrow } from '../../../src/components/ui/Typo';
+import { Colors, Fonts, Palette, Radius, Spacing } from '../../../src/constants/theme';
 import { getQuestionsForModule } from '../../../src/features/practice/practiceQuestions';
-import {
-  getModuleProgress,
-  type ModuleProgress,
-} from '../../../src/features/practice/practiceStorage';
+import { getModuleProgress, type ModuleProgress } from '../../../src/features/practice/practiceStorage';
 import { getPracticeModules } from '../../../src/services/homeService';
 import type { PracticeModule } from '../../../src/types/home';
 
@@ -31,12 +23,8 @@ export default function PracticeDetailScreen() {
     if (!id) return;
     setLoading(true);
     try {
-      const [modules, savedProgress] = await Promise.all([
-        getPracticeModules(),
-        getModuleProgress(id),
-      ]);
-      const found = modules.find((m) => m.id === id) ?? null;
-      setModuleData(found);
+      const [modules, savedProgress] = await Promise.all([getPracticeModules(), getModuleProgress(id)]);
+      setModuleData(modules.find((m) => m.id === id) ?? null);
       setProgress(savedProgress);
     } finally {
       setLoading(false);
@@ -64,11 +52,8 @@ export default function PracticeDetailScreen() {
       <SafeAreaView style={styles.safeArea}>
         <View style={styles.center}>
           <Text style={styles.notFoundTitle}>Modul latihan tidak ditemukan</Text>
-          <Pressable
-            onPress={() => router.back()}
-            style={styles.backFallbackBtn}
-          >
-            <Text style={styles.backFallbackText}>Kembali</Text>
+          <Pressable onPress={() => router.back()} hitSlop={8}>
+            <Text style={styles.link}>← Kembali</Text>
           </Pressable>
         </View>
       </SafeAreaView>
@@ -76,109 +61,93 @@ export default function PracticeDetailScreen() {
   }
 
   const questionsCount = getQuestionsForModule(moduleData.id).length;
-  const completedCount =
-    progress?.completedQuestions ?? moduleData.completedQuestions;
+  const completedCount = progress?.completedQuestions ?? moduleData.completedQuestions;
   const totalDisplay = progress?.totalQuestions ?? questionsCount;
   const status = progress?.status ?? moduleData.status;
   const bestScore = progress?.bestScore ?? 0;
   const estimatedMinutes = Math.max(2, Math.ceil(questionsCount * 0.5));
-  const progressRatio =
-    totalDisplay > 0 ? Math.min(1, completedCount / totalDisplay) : 0;
+  const done = Math.min(completedCount, totalDisplay);
+  const progressRatio = totalDisplay > 0 ? done / totalDisplay : 0;
+  const babNo = moduleData.chapterLabel.replace(/\D/g, '') || '•';
 
   const ctaLabel =
     status === 'lanjutkan' && completedCount > 0 && completedCount < totalDisplay
-      ? `Lanjutkan (${completedCount}/${totalDisplay})`
+      ? `Lanjutkan dari soal ${completedCount + 1}`
       : status === 'selesai'
-      ? 'Ulangi latihan'
-      : 'Mulai latihan';
+        ? 'Ulangi latihan'
+        : 'Mulai latihan';
 
   return (
     <SafeAreaView style={styles.safeArea} edges={['top', 'bottom']}>
-      <StatusBar style="dark" />
+      <StatusBar style="light" />
       <View style={styles.topBar}>
-        <Pressable onPress={() => router.back()} style={styles.backButton}>
+        <Pressable onPress={() => router.back()} hitSlop={10} style={styles.backButton}>
           <Ionicons name="arrow-back" size={22} color={Colors.textPrimary} />
         </Pressable>
-        <Text style={styles.topBarTitle}>Detail Latihan</Text>
-        <View style={styles.topBarSpacer} />
       </View>
 
-      <ScrollView
-        contentContainerStyle={styles.content}
-        showsVerticalScrollIndicator={false}
-      >
-        <View style={styles.heroCard}>
-          <View
-            style={[
-              styles.chapterBadge,
-              { backgroundColor: moduleData.accentBg },
-            ]}
-          >
-            <Text
-              style={[styles.chapterText, { color: moduleData.accentText }]}
-            >
-              {moduleData.subject} · {moduleData.chapterLabel}
-            </Text>
-          </View>
-
-          <Text style={styles.title}>{moduleData.title}</Text>
-          <Text style={styles.description}>
-            Mode latihan mandiri tanpa batas waktu ketat. Setiap jawaban langsung
-            disertai pembahasan lengkap.
-          </Text>
-
-          <View style={styles.metaRow}>
-            <View style={styles.metaItem}>
-              <Ionicons
-                name="help-circle-outline"
-                size={18}
-                color={Colors.primary}
-              />
-              <Text style={styles.metaText}>{questionsCount} soal</Text>
-            </View>
-            <View style={styles.metaItem}>
-              <Ionicons name="time-outline" size={18} color={Colors.orange} />
-              <Text style={styles.metaText}>~{estimatedMinutes} menit</Text>
-            </View>
-            <View style={styles.metaItem}>
-              <Ionicons
-                name="trophy-outline"
-                size={18}
-                color={Colors.success}
-              />
-              <Text style={styles.metaText}>Skor terbaik: {bestScore}</Text>
-            </View>
+      <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
+        <View style={styles.hero}>
+          <Petak color={moduleData.accentText} radius={18} depth={6} style={styles.babTile}>
+            <Text style={styles.babLabel}>BAB</Text>
+            <Text style={styles.babNo}>{babNo}</Text>
+          </Petak>
+          <View style={styles.heroText}>
+            <Eyebrow>{moduleData.subject}</Eyebrow>
+            <Text style={styles.title}>{moduleData.title}</Text>
           </View>
         </View>
 
-        <View style={styles.progressCard}>
+        <Text style={styles.description}>
+          Latihan mandiri tanpa batas waktu ketat. Setiap jawaban langsung diikuti pembahasan.
+        </Text>
+
+        <View style={styles.stats}>
+          <View style={styles.stat}>
+            <Text style={styles.statValue}>{questionsCount}</Text>
+            <Text style={styles.statLabel}>soal</Text>
+          </View>
+          <View style={styles.statDivider} />
+          <View style={styles.stat}>
+            <Text style={styles.statValue}>±{estimatedMinutes}</Text>
+            <Text style={styles.statLabel}>menit</Text>
+          </View>
+          <View style={styles.statDivider} />
+          <View style={styles.stat}>
+            <Text style={styles.statValue}>{bestScore}</Text>
+            <Text style={styles.statLabel}>skor terbaik</Text>
+          </View>
+        </View>
+
+        <View style={styles.progress}>
           <View style={styles.progressHeader}>
-            <Text style={styles.progressTitle}>Progres belajar</Text>
+            <Text style={styles.progressTitle}>Progres</Text>
             <Text style={styles.progressCount}>
-              {Math.min(completedCount, totalDisplay)}/{totalDisplay} soal
+              {done}
+              <Text style={styles.progressTotal}>/{totalDisplay}</Text>
             </Text>
           </View>
-          <View style={styles.progressTrack}>
-            <View
-              style={[
-                styles.progressFill,
-                { width: `${progressRatio * 100}%` },
-              ]}
-            />
+          {/* Satu petak kecil per soal: terisi = sudah dikerjakan */}
+          <View style={styles.cells}>
+            {Array.from({ length: totalDisplay }).map((_, i) => (
+              <View
+                key={i}
+                style={[styles.cell, i < done && { backgroundColor: moduleData.accentText, borderColor: 'transparent' }]}
+              />
+            ))}
           </View>
+          <Text style={styles.progressNote}>
+            {progressRatio >= 1 ? 'Semua soal sudah dikerjakan.' : `${totalDisplay - done} soal lagi.`}
+          </Text>
         </View>
       </ScrollView>
 
       <View style={styles.footer}>
         <Pressable
           onPress={() => router.push(`/latihan/${moduleData.id}/main` as never)}
-          style={({ pressed }) => [
-            styles.startButton,
-            pressed && styles.pressed,
-          ]}
+          style={({ pressed }) => [styles.startButton, pressed && styles.pressed]}
         >
           <Text style={styles.startButtonText}>{ctaLabel}</Text>
-          <Ionicons name="play" size={18} color={Colors.surface} />
         </Pressable>
       </View>
     </SafeAreaView>
@@ -198,145 +167,156 @@ const styles = StyleSheet.create({
     gap: Spacing.md,
   },
   notFoundTitle: {
-    fontSize: 16,
-    fontWeight: '700',
+    fontFamily: Fonts.display,
+    fontSize: 22,
     color: Colors.textPrimary,
+    textAlign: 'center',
   },
-  backFallbackBtn: {
-    backgroundColor: Colors.primary,
-    paddingHorizontal: Spacing.xl,
-    paddingVertical: Spacing.sm,
-    borderRadius: Radius.pill,
-  },
-  backFallbackText: {
-    color: Colors.surface,
-    fontWeight: '700',
+  link: {
+    fontFamily: Fonts.bodyBold,
+    fontSize: 14,
+    color: Colors.primary,
   },
   topBar: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
     paddingHorizontal: Spacing.lg,
-    paddingVertical: Spacing.md,
+    paddingTop: Spacing.sm,
   },
   backButton: {
     width: 40,
     height: 40,
-    borderRadius: Radius.pill,
-    backgroundColor: Colors.surface,
-    justifyContent: 'center',
     alignItems: 'center',
-    ...Shadows.card,
-  },
-  topBarTitle: {
-    fontSize: 16,
-    fontWeight: '700',
-    color: Colors.textPrimary,
-  },
-  topBarSpacer: {
-    width: 40,
+    justifyContent: 'center',
   },
   content: {
-    padding: Spacing.lg,
+    paddingHorizontal: Spacing.xl,
+    paddingTop: Spacing.md,
+    paddingBottom: Spacing.xxl,
+    gap: Spacing.xl,
+  },
+  hero: {
+    flexDirection: 'row',
+    alignItems: 'center',
     gap: Spacing.lg,
   },
-  heroCard: {
-    backgroundColor: Colors.surface,
-    borderRadius: Radius.xl,
-    padding: Spacing.xl,
-    gap: Spacing.md,
-    ...Shadows.card,
+  babTile: {
+    width: 76,
+    height: 82,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
-  chapterBadge: {
-    alignSelf: 'flex-start',
-    paddingHorizontal: Spacing.md,
-    paddingVertical: 6,
-    borderRadius: Radius.pill,
+  babLabel: {
+    fontFamily: Fonts.bodyExtra,
+    fontSize: 10,
+    letterSpacing: 1.4,
+    color: 'rgba(18, 15, 43, 0.6)',
   },
-  chapterText: {
-    fontSize: 12,
-    fontWeight: '800',
+  babNo: {
+    fontFamily: Fonts.display,
+    fontSize: 38,
+    lineHeight: 40,
+    color: Palette.ink,
+  },
+  heroText: {
+    flex: 1,
+    gap: 4,
   },
   title: {
-    fontSize: 22,
-    fontWeight: '800',
+    fontFamily: Fonts.display,
+    fontSize: 30,
+    lineHeight: 32,
+    letterSpacing: -0.8,
     color: Colors.textPrimary,
   },
   description: {
+    fontFamily: Fonts.body,
     fontSize: 14,
+    lineHeight: 21,
     color: Colors.textSecondary,
-    lineHeight: 20,
   },
-  metaRow: {
+  stats: {
     flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: Spacing.md,
-    paddingTop: Spacing.xs,
+    paddingVertical: Spacing.lg,
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderColor: Colors.borderStrong,
   },
-  metaItem: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
+  stat: {
+    flex: 1,
   },
-  metaText: {
-    fontSize: 13,
-    fontWeight: '600',
+  statDivider: {
+    width: StyleSheet.hairlineWidth,
+    backgroundColor: Colors.borderStrong,
+    marginHorizontal: Spacing.md,
+  },
+  statValue: {
+    fontFamily: Fonts.display,
+    fontSize: 26,
+    letterSpacing: -0.6,
     color: Colors.textPrimary,
   },
-  progressCard: {
-    backgroundColor: Colors.surface,
-    borderRadius: Radius.xl,
-    padding: Spacing.lg,
-    gap: Spacing.sm,
-    ...Shadows.card,
+  statLabel: {
+    fontFamily: Fonts.bodyMedium,
+    fontSize: 12,
+    color: Colors.textSecondary,
+  },
+  progress: {
+    gap: Spacing.md,
   },
   progressHeader: {
     flexDirection: 'row',
+    alignItems: 'baseline',
     justifyContent: 'space-between',
-    alignItems: 'center',
   },
   progressTitle: {
-    fontSize: 14,
-    fontWeight: '700',
+    fontFamily: Fonts.display,
+    fontSize: 22,
+    letterSpacing: -0.4,
     color: Colors.textPrimary,
   },
   progressCount: {
-    fontSize: 13,
-    fontWeight: '700',
+    fontFamily: Fonts.display,
+    fontSize: 22,
     color: Colors.primary,
   },
-  progressTrack: {
-    height: 8,
-    borderRadius: Radius.pill,
-    backgroundColor: Colors.surfaceMuted,
-    overflow: 'hidden',
+  progressTotal: {
+    color: Colors.textMuted,
   },
-  progressFill: {
-    height: '100%',
-    borderRadius: Radius.pill,
-    backgroundColor: Colors.success,
+  cells: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 6,
+  },
+  cell: {
+    width: 26,
+    height: 26,
+    borderRadius: 7,
+    borderWidth: 1,
+    borderColor: Colors.borderStrong,
+    backgroundColor: 'rgba(255,255,255,0.04)',
+  },
+  progressNote: {
+    fontFamily: Fonts.body,
+    fontSize: 13,
+    color: Colors.textSecondary,
   },
   footer: {
-    padding: Spacing.lg,
-    backgroundColor: Colors.surface,
-    borderTopWidth: 1,
-    borderTopColor: Colors.border,
+    paddingHorizontal: Spacing.xl,
+    paddingBottom: Spacing.lg,
   },
   startButton: {
     backgroundColor: Colors.primary,
-    borderRadius: Radius.pill,
-    paddingVertical: 15,
-    flexDirection: 'row',
+    borderRadius: Radius.lg,
+    paddingVertical: 16,
     alignItems: 'center',
-    justifyContent: 'center',
-    gap: Spacing.sm,
-  },
-  startButtonText: {
-    color: Colors.surface,
-    fontSize: 15,
-    fontWeight: '800',
+    borderBottomWidth: 4,
+    borderBottomColor: 'rgba(0,0,0,0.18)',
   },
   pressed: {
-    opacity: 0.9,
+    transform: [{ translateY: 2 }],
+  },
+  startButtonText: {
+    fontFamily: Fonts.bodyExtra,
+    fontSize: 16,
+    color: Colors.onPrimary,
   },
 });

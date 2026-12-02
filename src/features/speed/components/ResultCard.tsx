@@ -1,8 +1,9 @@
 import React from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { Colors, Radius, Spacing } from '../../../constants/theme';
+import { Colors, Radius, Spacing, Fonts } from '../../../constants/theme';
 import { AnswerKey, LiveAnswerResult } from '../../../types/speed';
+import { kunciSebagaiArray } from '../../../utils/soal';
 
 export interface ResultCardProps {
   result: LiveAnswerResult;
@@ -12,6 +13,8 @@ export interface ResultCardProps {
 export function ResultCard({ result, theme = 'arena' }: ResultCardProps) {
   const isLight = theme === 'light';
   const { isCorrect, earnedPoints, timeSpentSeconds, correctKey, explanation, classStats } = result;
+  const kunci = kunciSebagaiArray(correctKey);
+  const statKeys = (['A', 'B', 'C', 'D'] as AnswerKey[]).filter((k) => classStats?.[k] != null);
 
   return (
     <View style={styles.container}>
@@ -25,12 +28,12 @@ export function ResultCard({ result, theme = 'arena' }: ResultCardProps) {
         <Ionicons
           name={isCorrect ? 'checkmark-circle' : 'close-circle'}
           size={44}
-          color={isCorrect ? Colors.arenaMintText : '#991B1B'}
+          color={isCorrect ? Colors.arenaMintText : Colors.danger}
         />
         <Text
           style={[
             styles.resultTitle,
-            { color: isCorrect ? Colors.arenaMintText : '#991B1B' },
+            { color: isCorrect ? Colors.arenaMintText : Colors.danger },
           ]}
         >
           {isCorrect ? 'Benar!' : 'Belum Tepat'}
@@ -38,12 +41,12 @@ export function ResultCard({ result, theme = 'arena' }: ResultCardProps) {
         <Text
           style={[
             styles.resultSubtitle,
-            { color: isCorrect ? Colors.arenaMintText : '#991B1B' },
+            { color: isCorrect ? Colors.arenaMintText : Colors.danger },
           ]}
         >
           {isCorrect
             ? `+${earnedPoints} poin · menjawab dalam ${timeSpentSeconds} detik`
-            : `Kunci jawaban yang benar: Opsi ${correctKey}`}
+            : `Kunci jawaban yang benar: Opsi ${kunci.join(', ')}`}
         </Text>
       </View>
 
@@ -57,7 +60,7 @@ export function ResultCard({ result, theme = 'arena' }: ResultCardProps) {
         <Text
           style={[
             styles.explanationTitle,
-            { color: isLight ? '#64748B' : Colors.arenaTextSecondary },
+            { color: isLight ? '#7D79A0' : Colors.arenaTextSecondary },
           ]}
         >
           Pembahasan
@@ -65,7 +68,7 @@ export function ResultCard({ result, theme = 'arena' }: ResultCardProps) {
         <Text
           style={[
             styles.explanationText,
-            { color: isLight ? '#0F172A' : Colors.arenaTextPrimary },
+            { color: isLight ? '#120F2B' : Colors.arenaTextPrimary },
           ]}
         >
           {explanation}
@@ -83,15 +86,15 @@ export function ResultCard({ result, theme = 'arena' }: ResultCardProps) {
           <Text
             style={[
               styles.statsTitle,
-              { color: isLight ? '#64748B' : Colors.arenaTextSecondary },
+              { color: isLight ? '#7D79A0' : Colors.arenaTextSecondary },
             ]}
           >
             Statistik Jawaban Kelas
           </Text>
           <View style={styles.statsRow}>
-            {(['A', 'B', 'C', 'D'] as AnswerKey[]).map((key) => {
+            {statKeys.map((key) => {
               const pct = classStats[key] ?? 0;
-              const isKeyCorrect = key === correctKey;
+              const isKeyCorrect = kunci.includes(key);
               return (
                 <View key={key} style={styles.statCol}>
                   <Text
@@ -105,7 +108,7 @@ export function ResultCard({ result, theme = 'arena' }: ResultCardProps) {
                   <Text
                     style={[
                       styles.statPctText,
-                      { color: isLight ? '#0F172A' : Colors.arenaTextPrimary },
+                      { color: isLight ? '#120F2B' : Colors.arenaTextPrimary },
                       isKeyCorrect && styles.statPctTextCorrect,
                     ]}
                   >
@@ -136,15 +139,17 @@ const styles = StyleSheet.create({
     backgroundColor: Colors.arenaMint,
   },
   bannerWrong: {
-    backgroundColor: '#FEE2E2',
+    backgroundColor: Colors.dangerLight,
+    borderWidth: 1,
+    borderColor: Colors.danger,
   },
   resultTitle: {
+    fontFamily: Fonts.display,
     fontSize: 28,
-    fontWeight: '900',
   },
   resultSubtitle: {
+    fontFamily: Fonts.bodySemi,
     fontSize: 14,
-    fontWeight: '600',
     textAlign: 'center',
   },
   explanationCard: {
@@ -159,17 +164,17 @@ const styles = StyleSheet.create({
   },
   explanationCardLight: {
     backgroundColor: '#FFFFFF',
-    borderColor: '#E2E8F0',
+    borderColor: '#E4E1F5',
   },
   explanationTitle: {
+    fontFamily: Fonts.bodyBold,
     fontSize: 12,
-    fontWeight: '700',
     textTransform: 'uppercase',
     letterSpacing: 0.5,
   },
   explanationText: {
+    fontFamily: Fonts.bodySemi,
     fontSize: 14,
-    fontWeight: '600',
     lineHeight: 22,
   },
   statsCard: {
@@ -184,11 +189,11 @@ const styles = StyleSheet.create({
   },
   statsCardLight: {
     backgroundColor: '#FFFFFF',
-    borderColor: '#E2E8F0',
+    borderColor: '#E4E1F5',
   },
   statsTitle: {
+    fontFamily: Fonts.bodyBold,
     fontSize: 12,
-    fontWeight: '700',
     textTransform: 'uppercase',
   },
   statsRow: {
@@ -200,18 +205,18 @@ const styles = StyleSheet.create({
     gap: 2,
   },
   statKeyText: {
+    fontFamily: Fonts.bodyBold,
     fontSize: 14,
-    fontWeight: '700',
-    color: '#94A3B8',
+    color: '#A9A5C8',
   },
   statKeyTextCorrect: {
-    color: '#10B981',
+    color: '#45C9AD',
   },
   statPctText: {
+    fontFamily: Fonts.bodyExtra,
     fontSize: 15,
-    fontWeight: '800',
   },
   statPctTextCorrect: {
-    color: '#10B981',
+    color: '#45C9AD',
   },
 });

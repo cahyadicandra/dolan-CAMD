@@ -1,94 +1,117 @@
+import { Ionicons } from '@expo/vector-icons';
 import React from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
-import { Colors, Radius, Shadows, Spacing } from '../../../constants/theme';
+import { Petak } from '../../../components/ui/Petak';
+import { Colors, Fonts, Palette, Spacing } from '../../../constants/theme';
 import { PracticeModule } from '../../../types';
 
 interface PracticeCardProps {
   item: PracticeModule;
   onPress: () => void;
+  /** baris terakhir di dalam panel: tanpa garis bawah */
+  last?: boolean;
 }
 
-export function PracticeCard({ item, onPress }: PracticeCardProps) {
-  const statusDetail =
+/** Satu baris modul latihan: petak bab berwarna mapel + judul + progres. */
+export function PracticeCard({ item, onPress, last }: PracticeCardProps) {
+  const babNo = item.chapterLabel.replace(/\D/g, '') || '•';
+  const progress = item.totalQuestions > 0 ? item.completedQuestions / item.totalQuestions : 0;
+  const status =
     item.status === 'lanjutkan'
-      ? `lanjutkan ${item.completedQuestions}/${item.totalQuestions}`
+      ? { text: `${item.completedQuestions}/${item.totalQuestions}`, color: Colors.primary }
       : item.status === 'selesai'
-      ? 'selesai'
-      : 'baru';
+        ? { text: 'Selesai', color: Colors.success }
+        : { text: 'Baru', color: Colors.textSecondary };
 
   return (
-    <View style={styles.card}>
-      <View style={[styles.badge, { backgroundColor: item.accentBg }]}>
-        <Text style={[styles.badgeText, { color: item.accentText }]}>
-          {item.chapterLabel}
-        </Text>
-      </View>
+    <Pressable
+      onPress={onPress}
+      style={({ pressed }) => [styles.row, !last && styles.divider, pressed && styles.pressed]}
+    >
+      <Petak color={item.accentText} radius={12} depth={4} style={styles.tile}>
+        <Text style={styles.babLabel}>BAB</Text>
+        <Text style={styles.babNo}>{babNo}</Text>
+      </Petak>
 
       <View style={styles.content}>
         <Text style={styles.title} numberOfLines={1}>
           {item.title}
         </Text>
         <Text style={styles.meta} numberOfLines={1}>
-          {item.subject} · {item.totalQuestions} soal · {statusDetail}
+          {item.subject} · {item.totalQuestions} soal
         </Text>
+        {item.status === 'lanjutkan' ? (
+          <View style={styles.track}>
+            <View style={[styles.fill, { width: `${Math.round(progress * 100)}%` }]} />
+          </View>
+        ) : null}
       </View>
 
-      <Pressable
-        onPress={onPress}
-        style={({ pressed }) => [styles.playButton, pressed && styles.playButtonPressed]}
-      >
-        <Text style={styles.playText}>Main</Text>
-      </Pressable>
-    </View>
+      <Text style={[styles.status, { color: status.color }]}>{status.text}</Text>
+      <Ionicons name="chevron-forward" size={16} color={Colors.textMuted} />
+    </Pressable>
   );
 }
 
 const styles = StyleSheet.create({
-  card: {
+  row: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: Colors.surface,
-    borderRadius: Radius.lg,
-    padding: Spacing.md,
     gap: Spacing.md,
-    ...Shadows.card,
+    paddingVertical: 14,
   },
-  badge: {
+  divider: {
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderBottomColor: Colors.borderStrong,
+  },
+  pressed: {
+    opacity: 0.7,
+  },
+  tile: {
     width: 48,
-    height: 48,
-    borderRadius: Radius.md,
-    justifyContent: 'center',
+    height: 52,
     alignItems: 'center',
+    justifyContent: 'center',
   },
-  badgeText: {
-    fontSize: 12,
-    fontWeight: '800',
+  babLabel: {
+    fontFamily: Fonts.bodyExtra,
+    fontSize: 8,
+    letterSpacing: 1,
+    color: 'rgba(18, 15, 43, 0.6)',
+  },
+  babNo: {
+    fontFamily: Fonts.display,
+    fontSize: 22,
+    lineHeight: 24,
+    color: Palette.ink,
   },
   content: {
     flex: 1,
+    gap: 2,
   },
   title: {
+    fontFamily: Fonts.bodyBold,
     fontSize: 15,
-    fontWeight: '700',
     color: Colors.textPrimary,
-    marginBottom: 2,
   },
   meta: {
+    fontFamily: Fonts.body,
     fontSize: 12,
     color: Colors.textSecondary,
   },
-  playButton: {
-    backgroundColor: Colors.success,
-    paddingHorizontal: Spacing.lg,
-    paddingVertical: 8,
-    borderRadius: Radius.md,
+  track: {
+    marginTop: 6,
+    height: 3,
+    borderRadius: 2,
+    backgroundColor: 'rgba(255,255,255,0.08)',
+    overflow: 'hidden',
   },
-  playButtonPressed: {
-    opacity: 0.85,
+  fill: {
+    height: '100%',
+    backgroundColor: Colors.primary,
   },
-  playText: {
-    color: '#FFFFFF',
-    fontSize: 13,
-    fontWeight: '700',
+  status: {
+    fontFamily: Fonts.bodyBold,
+    fontSize: 12,
   },
 });

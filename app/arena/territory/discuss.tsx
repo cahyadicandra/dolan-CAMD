@@ -1,56 +1,44 @@
-import React, { useState, useEffect, useMemo } from 'react';
-import { StatusBar } from 'expo-status-bar';
-import { SafeAreaView } from 'react-native-safe-area-context';
-import {
-  View,
-  Text,
-  StyleSheet,
-  TouchableOpacity,
-  ScrollView,
-  Alert,
-} from 'react-native';
 import { useRouter } from 'expo-router';
-import { Ionicons } from '@expo/vector-icons';
+import { StatusBar } from 'expo-status-bar';
+import React, { useEffect, useMemo, useState } from 'react';
+import { Alert, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
+import { Petak } from '../../../src/components/ui/Petak';
+import { Colors, Fonts, Palette, Radius, Spacing } from '../../../src/constants/theme';
 import { useTerritory } from '../../../src/context/TerritoryContext';
 import { AnswerKey } from '../../../src/types';
 
+const WARNA: Record<AnswerKey, string> = {
+  A: Palette.tileA,
+  B: Palette.tileB,
+  C: Palette.tileC,
+  D: Palette.tileD,
+};
+
 export default function TerritoryDiscussScreen() {
   const router = useRouter();
-  const {
-    turn,
-    teams,
-    myTeamId,
-    question,
-    votes,
-    voters,
-    myVote,
-    isCaptain,
-    voteAnswer,
-    submitFinalAnswer,
-  } = useTerritory();
+  const { turn, teams, myTeamId, question, votes, voters, myVote, isCaptain, voteAnswer, submitFinalAnswer } =
+    useTerritory();
 
   const myTeam = teams.find((t) => t.id === myTeamId) || teams[0];
 
   // Timer hitung mundur 40 detik
   const [secondsLeft, setSecondsLeft] = useState(40);
-  const [selectedQuickReaction, setSelectedQuickReaction] = useState<string | null>(null);
 
-  // Cari opsi dengan suara voting terbanyak (Saran Tim)
+  // Opsi dengan suara terbanyak (saran tim)
   const suggestedOptionKey = useMemo(() => {
     let maxVotes = 0;
     let topKey: AnswerKey = 'A';
-
     (Object.keys(votes) as AnswerKey[]).forEach((key) => {
       if (votes[key] > maxVotes) {
         maxVotes = votes[key];
         topKey = key;
       }
     });
-
     return maxVotes > 0 ? topKey : null;
   }, [votes]);
 
-  // Pilihan yang akan dikirim oleh kapten (default ke suara terbanyak atau myVote)
+  // Pilihan yang akan dikirim kapten (default: suara terbanyak)
   const [captainSelectedKey, setCaptainSelectedKey] = useState<AnswerKey | null>(null);
 
   useEffect(() => {
@@ -65,14 +53,12 @@ export default function TerritoryDiscussScreen() {
         if (prev <= 1) {
           clearInterval(timer);
           // Waktu habis: otomatis kirim suara terbanyak
-          const finalKey = captainSelectedKey || suggestedOptionKey || 'A';
-          handleFinalSubmit(finalKey);
+          handleFinalSubmit(captainSelectedKey || suggestedOptionKey || 'A');
           return 0;
         }
         return prev - 1;
       });
     }, 1000);
-
     return () => clearInterval(timer);
   }, [captainSelectedKey, suggestedOptionKey]);
 
@@ -84,16 +70,14 @@ export default function TerritoryDiscussScreen() {
   const onPressSubmitCaptain = () => {
     const keyToSubmit = captainSelectedKey || myVote || suggestedOptionKey;
     if (!keyToSubmit) return;
-
-    // Jika kapten memilih berbeda dari saran suara terbanyak tim
     if (suggestedOptionKey && keyToSubmit !== suggestedOptionKey) {
       Alert.alert(
-        'Konfirmasi Keputusan Kapten',
-        `Pilihanmu (${keyToSubmit}) berbeda dari saran terbanyak tim (${suggestedOptionKey}). Tetap kirim pilihanmu?`,
+        'Beda dengan saran tim',
+        `Pilihanmu ${keyToSubmit}, sedangkan suara terbanyak tim ${suggestedOptionKey}. Tetap kirim?`,
         [
           { text: 'Batal', style: 'cancel' },
-          { text: 'Tetap Kirim', onPress: () => handleFinalSubmit(keyToSubmit) },
-        ]
+          { text: 'Tetap kirim', onPress: () => handleFinalSubmit(keyToSubmit) },
+        ],
       );
     } else {
       handleFinalSubmit(keyToSubmit);
@@ -104,158 +88,111 @@ export default function TerritoryDiscussScreen() {
     return (
       <SafeAreaView style={styles.safeArea}>
         <View style={styles.loadingBox}>
-          <Text style={styles.loadingText}>Memuat soal diskusi tim...</Text>
+          <Text style={styles.loadingText}>Memuat soal…</Text>
         </View>
       </SafeAreaView>
     );
   }
 
+  const urgent = secondsLeft <= 10;
+  const kirimKey = captainSelectedKey || myVote || suggestedOptionKey;
+  const petak =
+    question.tileRow !== undefined ? `baris ${question.tileRow + 1}, kolom ${(question.tileCol || 0) + 1}` : 'petak';
+
   return (
     <SafeAreaView style={styles.safeArea}>
       <StatusBar style="light" />
-      <ScrollView contentContainerStyle={styles.scrollContent}>
-        {/* Header Info */}
-        <View style={styles.header}>
-          <View style={styles.headerLeft}>
-            <View style={[styles.teamDot, { backgroundColor: myTeam.color }]} />
-            <Text style={[styles.teamName, { color: myTeam.color }]}>{myTeam.name}</Text>
-            <Text style={styles.petakTag}>
-              • Petak {question.tileRow !== undefined ? `${question.tileRow + 1},${(question.tileCol || 0) + 1}` : '2,2'}
+      <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
+        <View style={styles.topRow}>
+          <View style={styles.topBody}>
+            <Text style={styles.eyebrow}>
+              Musim {turn.season}/{turn.totalSeasons} · {myTeam.name.replace(/^Tim /, '')}
+            </Text>
+            <Text style={styles.stake}>
+              Rebut {petak} <Text style={styles.stakeValue}>+{question.tilePoints || 300}</Text>
             </Text>
           </View>
-          <View style={styles.pointsBadge}>
-            <Text style={styles.pointsText}>+{question.tilePoints || 300} Poin</Text>
+          <View style={styles.timer}>
+            <Text style={[styles.timerValue, urgent && styles.timerUrgent]}>{secondsLeft}</Text>
+            <Text style={styles.timerLabel}>detik</Text>
           </View>
         </View>
 
-        {/* Timer Bar */}
-        <View style={styles.timerCard}>
-          <Ionicons name="time" size={18} color="#F97316" />
-          <Text style={styles.timerText}>Waktu Diskusi Tim: {secondsLeft} dtk</Text>
-        </View>
+        <Text style={styles.questionText}>{question.question}</Text>
 
-        {/* Kartu Soal */}
-        <View style={styles.questionCard}>
-          <Text style={styles.questionNumber}>
-            SOAL MUSIM {turn.season} DARI {turn.totalSeasons}
-          </Text>
-          <Text style={styles.questionText}>{question.question}</Text>
-        </View>
-
-        {/* Banner Saran Tim */}
-        {suggestedOptionKey && (
-          <View style={styles.suggestionBanner}>
-            <Ionicons name="bulb" size={16} color="#FDE047" />
-            <Text style={styles.suggestionText}>
-              Saran Terbanyak Tim Saat Ini: <Text style={styles.boldText}>Opsi {suggestedOptionKey}</Text>
-            </Text>
-          </View>
-        )}
-
-        {/* Daftar 4 Opsi Jawaban */}
-        <View style={styles.optionsContainer}>
+        <View style={styles.options}>
           {question.options.map((opt) => {
-            const isMySelected = myVote === opt.key;
-            const isCaptainTarget = captainSelectedKey === opt.key;
-            const isTeamSuggested = suggestedOptionKey === opt.key;
-            const voteCount = votes[opt.key] || 0;
-            const voterList = voters[opt.key] || [];
+            const pilihanku = myVote === opt.key;
+            const dikirim = isCaptain && captainSelectedKey === opt.key;
+            const saran = suggestedOptionKey === opt.key;
+            const jumlah = votes[opt.key] || 0;
+            const siapa = voters[opt.key] || [];
+            const aktif = isCaptain ? dikirim : pilihanku;
 
             return (
-              <TouchableOpacity
+              <Pressable
                 key={opt.key}
-                activeOpacity={0.8}
                 onPress={() => {
                   voteAnswer(opt.key);
                   if (isCaptain) setCaptainSelectedKey(opt.key);
                 }}
-                style={[
-                  styles.optionCard,
-                  isMySelected && styles.optionCardSelected,
-                  isTeamSuggested && styles.optionCardSuggested,
-                ]}
+                style={({ pressed }) => pressed && styles.pressed}
               >
-                <View style={styles.optionHeader}>
-                  <View style={styles.optionKeyBox}>
-                    <Text style={styles.optionKeyText}>{opt.key}</Text>
+                <Petak color={WARNA[opt.key]} radius={16} depth={5} style={styles.option}>
+                  {aktif ? <View pointerEvents="none" style={styles.ring} /> : null}
+                  <View style={[styles.keyBox, aktif && styles.keyBoxActive]}>
+                    <Text style={[styles.key, aktif && styles.keyActive]}>{opt.key}</Text>
                   </View>
-                  <Text style={styles.optionLabel}>{opt.label}</Text>
-                </View>
-
-                {/* Info Voting Anggota Tim */}
-                <View style={styles.voteFooter}>
-                  <View style={styles.voteCountBadge}>
-                    <Ionicons name="people" size={12} color="#94A3B8" />
-                    <Text style={styles.voteCountText}>{voteCount} Suara</Text>
+                  <View style={styles.optionBody}>
+                    <Text style={styles.optionLabel}>{opt.label}</Text>
+                    {siapa.length ? (
+                      <Text style={styles.voters} numberOfLines={1}>
+                        {siapa.join(', ')}
+                      </Text>
+                    ) : null}
                   </View>
-
-                  {voterList.length > 0 && (
-                    <Text style={styles.voterNamesText} numberOfLines={1}>
-                      {voterList.join(', ')}
-                    </Text>
-                  )}
-
-                  {isTeamSuggested && (
-                    <View style={styles.suggestedBadge}>
-                      <Text style={styles.suggestedBadgeText}>★ Saran Tim</Text>
-                    </View>
-                  )}
-                </View>
-              </TouchableOpacity>
+                  <View style={styles.voteCol}>
+                    <Text style={styles.voteCount}>{jumlah}</Text>
+                    <Text style={styles.voteLabel}>{saran ? 'terbanyak' : 'suara'}</Text>
+                  </View>
+                </Petak>
+              </Pressable>
             );
           })}
         </View>
 
-        {/* Reaksi Cepat untuk Anggota */}
-        <View style={styles.quickReactionsRow}>
-          <Text style={styles.reactionLabel}>Tanggapan Cepat:</Text>
-          {['👍 Yakin', '🤔 Ragu', '❓ Cek Lagi'].map((r) => (
-            <TouchableOpacity
-              key={r}
-              style={[
-                styles.reactionChip,
-                selectedQuickReaction === r && styles.reactionChipActive,
-              ]}
-              onPress={() => setSelectedQuickReaction(r)}
-            >
-              <Text
-                style={[
-                  styles.reactionChipText,
-                  selectedQuickReaction === r && styles.reactionChipTextActive,
-                ]}
-              >
-                {r}
-              </Text>
-            </TouchableOpacity>
-          ))}
-        </View>
-
-        {/* Tombol Aksi Bawah */}
-        <View style={styles.footerAction}>
-          {isCaptain ? (
-            <TouchableOpacity style={styles.captainSubmitBtn} onPress={onPressSubmitCaptain}>
-              <Text style={styles.captainSubmitText}>
-                Kirim Jawaban Tim ({captainSelectedKey || myVote || suggestedOptionKey || 'Pilih'}) 👑
-              </Text>
-            </TouchableOpacity>
-          ) : (
-            <View style={styles.memberStatusBox}>
-              <Ionicons name="checkmark-circle" size={18} color="#34D399" />
-              <Text style={styles.memberStatusText}>
-                Suaramu ({myVote || 'Belum memilih'}) tersimpan. Menunggu kapten mengirim jawaban...
-              </Text>
-            </View>
-          )}
-        </View>
+        {!isCaptain ? (
+          <Text style={styles.memberNote}>
+            {myVote
+              ? `Suaramu: ${myVote}. Kapten yang akan mengirim jawaban tim.`
+              : 'Ketuk satu opsi untuk memberi saran ke kapten.'}
+          </Text>
+        ) : null}
       </ScrollView>
+
+      {isCaptain ? (
+        <View style={styles.footer}>
+          <Pressable
+            disabled={!kirimKey}
+            onPress={onPressSubmitCaptain}
+            style={({ pressed }) => [styles.submitBtn, !kirimKey && styles.submitDisabled, pressed && styles.pressed]}
+          >
+            <Text style={styles.submitText}>
+              {kirimKey ? `Kirim jawaban tim · ${kirimKey}` : 'Pilih jawaban tim'}
+            </Text>
+          </Pressable>
+        </View>
+      ) : null}
     </SafeAreaView>
   );
 }
 
+const INK = Palette.ink;
+
 const styles = StyleSheet.create({
   safeArea: {
     flex: 1,
-    backgroundColor: '#0B0F26',
+    backgroundColor: Colors.arenaBg,
   },
   loadingBox: {
     flex: 1,
@@ -263,254 +200,157 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   loadingText: {
-    color: '#94A3B8',
+    fontFamily: Fonts.bodySemi,
     fontSize: 14,
+    color: Colors.textSecondary,
   },
-  scrollContent: {
-    padding: 16,
-    paddingBottom: 40,
+  content: {
+    paddingHorizontal: Spacing.xl,
+    paddingTop: Spacing.lg,
+    paddingBottom: Spacing.xxl,
+    gap: Spacing.lg,
   },
-  header: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    marginBottom: 10,
-  },
-  headerLeft: {
+  topRow: {
     flexDirection: 'row',
     alignItems: 'center',
+    gap: Spacing.md,
   },
-  teamDot: {
-    width: 12,
-    height: 12,
-    borderRadius: 6,
-    marginRight: 8,
+  topBody: {
+    flex: 1,
+    gap: 2,
   },
-  teamName: {
-    fontSize: 16,
-    fontWeight: '900',
-  },
-  petakTag: {
-    color: '#94A3B8',
-    fontSize: 13,
-    fontWeight: '700',
-    marginLeft: 6,
-  },
-  pointsBadge: {
-    backgroundColor: '#064E3B',
-    paddingHorizontal: 10,
-    paddingVertical: 4,
-    borderRadius: 8,
-    borderWidth: 1,
-    borderColor: '#34D399',
-  },
-  pointsText: {
-    color: '#34D399',
-    fontSize: 12,
-    fontWeight: '900',
-  },
-  timerCard: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: 'rgba(249, 115, 22, 0.15)',
-    paddingVertical: 8,
-    borderRadius: 10,
-    gap: 8,
-    marginBottom: 12,
-    borderWidth: 1,
-    borderColor: 'rgba(249, 115, 22, 0.4)',
-  },
-  timerText: {
-    color: '#F97316',
-    fontSize: 13,
-    fontWeight: '800',
-  },
-  questionCard: {
-    backgroundColor: '#151B38',
-    borderRadius: 14,
-    padding: 16,
-    borderWidth: 1,
-    borderColor: '#28315A',
-    marginBottom: 12,
-  },
-  questionNumber: {
-    color: '#94A3B8',
+  eyebrow: {
+    fontFamily: Fonts.bodyBold,
     fontSize: 11,
-    fontWeight: '800',
-    letterSpacing: 0.8,
-    marginBottom: 6,
+    letterSpacing: 1.2,
+    textTransform: 'uppercase',
+    color: Colors.primary,
+  },
+  stake: {
+    fontFamily: Fonts.bodySemi,
+    fontSize: 14,
+    color: Colors.textSecondary,
+  },
+  stakeValue: {
+    fontFamily: Fonts.display,
+    color: Palette.accent,
+  },
+  timer: {
+    alignItems: 'flex-end',
+  },
+  timerValue: {
+    fontFamily: Fonts.display,
+    fontSize: 34,
+    lineHeight: 36,
+    color: Colors.textPrimary,
+  },
+  timerUrgent: {
+    color: Colors.danger,
+  },
+  timerLabel: {
+    fontFamily: Fonts.bodySemi,
+    fontSize: 11,
+    color: Colors.textMuted,
   },
   questionText: {
-    color: '#F8FAFC',
-    fontSize: 15,
-    fontWeight: '700',
-    lineHeight: 22,
+    fontFamily: Fonts.display,
+    fontSize: 24,
+    lineHeight: 29,
+    letterSpacing: -0.5,
+    color: Colors.textPrimary,
   },
-  suggestionBanner: {
+  options: {
+    gap: Spacing.sm,
+  },
+  pressed: {
+    transform: [{ translateY: 2 }],
+  },
+  option: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: 'rgba(234, 179, 8, 0.15)',
-    paddingVertical: 8,
-    paddingHorizontal: 12,
+    gap: Spacing.md,
+    paddingHorizontal: 14,
+    paddingVertical: 12,
+    minHeight: 68,
+  },
+  ring: {
+    ...StyleSheet.absoluteFill,
+    borderRadius: 16,
+    borderWidth: 4,
+    borderColor: INK,
+  },
+  keyBox: {
+    width: 36,
+    height: 36,
     borderRadius: 10,
-    gap: 8,
-    marginBottom: 12,
-    borderWidth: 1,
-    borderColor: '#EAB308',
-  },
-  suggestionText: {
-    color: '#FEF08A',
-    fontSize: 12,
-    fontWeight: '700',
-  },
-  boldText: {
-    fontWeight: '900',
-    color: '#FFFFFF',
-  },
-  optionsContainer: {
-    gap: 10,
-    marginBottom: 16,
-  },
-  optionCard: {
-    backgroundColor: '#1E264A',
-    borderRadius: 12,
-    padding: 12,
-    borderWidth: 1.5,
-    borderColor: '#28315A',
-  },
-  optionCardSelected: {
-    borderColor: '#60A5FA',
-    backgroundColor: 'rgba(96, 165, 250, 0.15)',
-  },
-  optionCardSuggested: {
-    borderColor: '#FDE047',
-    borderWidth: 2,
-  },
-  optionHeader: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    marginBottom: 6,
-  },
-  optionKeyBox: {
-    width: 28,
-    height: 28,
-    borderRadius: 14,
-    backgroundColor: '#0F172A',
+    backgroundColor: 'rgba(18, 15, 43, 0.18)',
     alignItems: 'center',
     justifyContent: 'center',
-    marginRight: 10,
   },
-  optionKeyText: {
-    color: '#F8FAFC',
-    fontSize: 13,
-    fontWeight: '900',
+  keyBoxActive: {
+    backgroundColor: INK,
+  },
+  key: {
+    fontFamily: Fonts.display,
+    fontSize: 18,
+    color: INK,
+  },
+  keyActive: {
+    color: Palette.text,
+  },
+  optionBody: {
+    flex: 1,
+    gap: 2,
   },
   optionLabel: {
-    color: '#F8FAFC',
-    fontSize: 14,
-    fontWeight: '700',
-    flex: 1,
+    fontFamily: Fonts.bodyExtra,
+    fontSize: 17,
+    color: INK,
   },
-  voteFooter: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingTop: 6,
-    borderTopWidth: 1,
-    borderTopColor: 'rgba(255, 255, 255, 0.08)',
-  },
-  voteCountBadge: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 4,
-  },
-  voteCountText: {
-    color: '#94A3B8',
+  voters: {
+    fontFamily: Fonts.bodySemi,
     fontSize: 11,
-    fontWeight: '700',
+    color: 'rgba(18, 15, 43, 0.65)',
   },
-  voterNamesText: {
-    color: '#64748B',
-    fontSize: 11,
-    flex: 1,
-    marginHorizontal: 8,
+  voteCol: {
+    alignItems: 'center',
+    minWidth: 52,
   },
-  suggestedBadge: {
-    backgroundColor: '#EAB308',
-    paddingHorizontal: 6,
-    paddingVertical: 2,
-    borderRadius: 6,
+  voteCount: {
+    fontFamily: Fonts.display,
+    fontSize: 22,
+    lineHeight: 24,
+    color: INK,
   },
-  suggestedBadgeText: {
-    color: '#713F12',
+  voteLabel: {
+    fontFamily: Fonts.bodyBold,
     fontSize: 10,
-    fontWeight: '900',
+    color: 'rgba(18, 15, 43, 0.65)',
   },
-  quickReactionsRow: {
-    flexDirection: 'row',
+  memberNote: {
+    fontFamily: Fonts.body,
+    fontSize: 13,
+    lineHeight: 19,
+    color: Colors.textSecondary,
+  },
+  footer: {
+    paddingHorizontal: Spacing.xl,
+    paddingBottom: Spacing.lg,
+  },
+  submitBtn: {
+    backgroundColor: Colors.primary,
+    borderRadius: Radius.lg,
+    paddingVertical: 16,
     alignItems: 'center',
-    gap: 8,
-    marginBottom: 18,
+    borderBottomWidth: 4,
+    borderBottomColor: 'rgba(0,0,0,0.18)',
   },
-  reactionLabel: {
-    color: '#94A3B8',
-    fontSize: 11,
-    fontWeight: '700',
+  submitDisabled: {
+    opacity: 0.4,
   },
-  reactionChip: {
-    backgroundColor: '#151B38',
-    paddingHorizontal: 10,
-    paddingVertical: 6,
-    borderRadius: 8,
-    borderWidth: 1,
-    borderColor: '#28315A',
-  },
-  reactionChipActive: {
-    backgroundColor: '#064E3B',
-    borderColor: '#34D399',
-  },
-  reactionChipText: {
-    color: '#94A3B8',
-    fontSize: 12,
-  },
-  reactionChipTextActive: {
-    color: '#34D399',
-    fontWeight: '800',
-  },
-  footerAction: {
-    marginTop: 4,
-  },
-  captainSubmitBtn: {
-    backgroundColor: '#F97316',
-    paddingVertical: 14,
-    borderRadius: 14,
-    alignItems: 'center',
-    shadowColor: '#F97316',
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.3,
-    shadowRadius: 8,
-    elevation: 4,
-  },
-  captainSubmitText: {
-    color: '#FFFFFF',
-    fontSize: 15,
-    fontWeight: '900',
-  },
-  memberStatusBox: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: '#151B38',
-    paddingVertical: 12,
-    paddingHorizontal: 16,
-    borderRadius: 12,
-    gap: 8,
-  },
-  memberStatusText: {
-    color: '#94A3B8',
-    fontSize: 12,
-    fontWeight: '700',
-    flex: 1,
+  submitText: {
+    fontFamily: Fonts.bodyExtra,
+    fontSize: 16,
+    color: Colors.onPrimary,
   },
 });

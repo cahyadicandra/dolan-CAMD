@@ -10,9 +10,13 @@ import {
   Text,
   View,
 } from 'react-native';
+import { useRouter } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { Colors, Radius, Shadows, Spacing } from '../../src/constants/theme';
+import { MaskotAvatar } from '../../src/components/ui/MaskotAvatar';
+import { Petak } from '../../src/components/ui/Petak';
+import { Colors, Fonts, Palette, Radius, Shadows, Spacing } from '../../src/constants/theme';
 import { getLeaderboard, getProfileStats } from '../../src/services/homeService';
+import { useAuth } from '../../src/context/AuthContext';
 import type {
   LeaderboardEntryExtended,
   LeaderboardPeriod,
@@ -69,8 +73,10 @@ function LeaderboardSkeleton() {
 export default function PeringkatScreen() {
   const [period, setPeriod] = useState<LeaderboardPeriod>('minggu');
   const [scope, setScope] = useState<LeaderboardScope>('kelas');
+  const { akun } = useAuth();
+  const router = useRouter();
   const [entries, setEntries] = useState<LeaderboardEntryExtended[]>([]);
-  const [profile, setProfile] = useState<UserProfile | null>(null);
+  const [, setProfile] = useState<UserProfile | null>(null);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
 
@@ -131,11 +137,16 @@ export default function PeringkatScreen() {
     setRefreshing(false);
   }, [loadData]);
 
-  const topThree = useMemo(() => entries.slice(0, 3), [entries]);
-  const restEntries = useMemo(() => entries.slice(3), [entries]);
+  // Baris milik siswa sendiri memakai nama akun yang sedang masuk
+  const tampil = useMemo(
+    () => entries.map((e) => (e.isCurrentUser && akun ? { ...e, name: akun.nama } : e)),
+    [entries, akun],
+  );
+  const topThree = useMemo(() => tampil.slice(0, 3), [tampil]);
+  const restEntries = useMemo(() => tampil.slice(3), [tampil]);
   const currentUserEntry = useMemo(
-    () => entries.find((e) => e.isCurrentUser) ?? null,
-    [entries],
+    () => tampil.find((e) => e.isCurrentUser) ?? null,
+    [tampil],
   );
 
   // Urutan podium visual: #2 (kiri), #1 (tengah), #3 (kanan)
@@ -181,16 +192,16 @@ export default function PeringkatScreen() {
         }
       >
         <View>
-          <Text style={styles.title}>
-            {scope === 'kelas' ? 'Peringkat Kelas' : 'Peringkat Sekolah'}
+          <Text style={[styles.subtitle, !akun?.kelas && { color: Colors.textMuted }]}>
+            {akun?.kelas
+              ? scope === 'kelas'
+                ? `${akun.kelas.nama} · ${akun.kelas.sekolah.nama}`
+                : akun.kelas.sekolah.nama
+              : 'Belum gabung kelas'}
           </Text>
-          {profile ? (
-            <Text style={styles.subtitle}>
-              {scope === 'kelas'
-                ? `${profile.className} · ${profile.schoolName}`
-                : profile.schoolName}
-            </Text>
-          ) : null}
+          <Text style={styles.title}>
+            {scope === 'kelas' ? 'Peringkat kelas' : 'Peringkat sekolah'}
+          </Text>
         </View>
 
         {/* Segmented Controls */}
@@ -240,69 +251,45 @@ export default function PeringkatScreen() {
           </View>
         </View>
 
-        {loading ? (
+        {!akun?.kelas ? (
+          <View style={styles.noClass}>
+            <Text style={styles.noClassTitle}>Peringkat muncul setelah gabung kelas</Text>
+            <Text style={styles.noClassBody}>
+              Pindai QR kelas dari gurumu. Setelah itu kamu bersaing dengan teman sekelas di sini.
+            </Text>
+            <Pressable onPress={() => router.push('/kelas/gabung' as never)} hitSlop={8}>
+              <Text style={styles.noClassLink}>Gabung kelas →</Text>
+            </Pressable>
+          </View>
+        ) : loading ? (
           <LeaderboardSkeleton />
         ) : (
           <>
-            {/* Podium 3 Besar */}
+            {/* Podium 3 besar: blok petak bertingkat seperti podium smartboard */}
             {podiumOrder.length > 0 ? (
               <View style={styles.podiumRow}>
                 {podiumOrder.map((entry) => {
-                  const isFirst = entry.rank === 1;
+                  const tinggi = entry.rank === 1 ? 112 : entry.rank === 2 ? 84 : 64;
+                  const warna = entry.rank === 1 ? Palette.tileB : entry.rank === 2 ? Palette.tileA : Palette.tileC;
                   return (
                     <View
                       key={entry.id}
-                      style={[
-                        styles.podiumItem,
-                        isFirst && styles.podiumFirst,
-                      ]}
+                      style={styles.podiumItem}
                       onLayout={
                         entry.isCurrentUser
                           ? (e) => setCurrentUserLayout(e.nativeEvent.layout)
                           : undefined
                       }
                     >
-                      {isFirst ? (
-                        <Ionicons
-                          name="trophy"
-                          size={20}
-                          color={Colors.warning}
-                          style={styles.crownIcon}
-                        />
-                      ) : null}
-                      <View
-                        style={[
-                          styles.podiumFrame,
-                          isFirst && styles.podiumFrameGold,
-                          entry.isCurrentUser && styles.podiumFrameSelf,
-                        ]}
-                      >
-                        <View
-                          style={[
-                            styles.podiumAvatar,
-                            entry.isCurrentUser && styles.currentUserAvatar,
-                          ]}
-                        >
-                          <Text style={styles.podiumAvatarText}>
-                            {entry.initials}
-                          </Text>
-                        </View>
-                        <View
-                          style={[
-                            styles.rankBadge,
-                            isFirst && styles.rankBadgeGold,
-                          ]}
-                        >
-                          <Text style={styles.rankBadgeText}>#{entry.rank}</Text>
-                        </View>
-                      </View>
+                      {entry.isCurrentUser ? <Text style={styles.youTag}>Kamu</Text> : null}
+                      <MaskotAvatar nama={entry.name} size={entry.rank === 1 ? 52 : 44} />
                       <Text style={styles.podiumName} numberOfLines={1}>
-                        {entry.name}
-                        {entry.isCurrentUser ? ' (Kamu)' : ''}
+                        {entry.name.split(' ')[0]}
                       </Text>
-                      <Text style={styles.podiumPoints}>
-                        {entry.points} poin
-                      </Text>
+                      <Text style={styles.podiumPoints}>{entry.points}</Text>
+                      <Petak color={warna} radius={14} depth={6} style={[styles.podiumBlock, { height: tinggi }]}>
+                        <Text style={styles.podiumRank}>{entry.rank}</Text>
+                      </Petak>
                     </View>
                   );
                 })}
@@ -328,14 +315,7 @@ export default function PeringkatScreen() {
                     <Text style={styles.rank}>#{entry.rank}</Text>
                     <RankDeltaBadge delta={entry.rankDelta} />
                   </View>
-                  <View
-                    style={[
-                      styles.avatar,
-                      entry.isCurrentUser && styles.currentUserAvatar,
-                    ]}
-                  >
-                    <Text style={styles.avatarText}>{entry.initials}</Text>
-                  </View>
+                  <MaskotAvatar nama={entry.name} size={36} />
                   <View style={styles.info}>
                     <Text style={styles.name} numberOfLines={1}>
                       {entry.name} {entry.isCurrentUser ? '(Kamu)' : ''}
@@ -345,7 +325,7 @@ export default function PeringkatScreen() {
                       Akurasi {entry.accuracy}%
                     </Text>
                   </View>
-                  <Text style={styles.points}>{entry.points} poin</Text>
+                  <Text style={styles.points}>{entry.points}</Text>
                 </View>
               ))}
             </View>
@@ -386,89 +366,85 @@ const styles = StyleSheet.create({
     backgroundColor: Colors.background,
   },
   content: {
-    padding: Spacing.lg,
-    paddingBottom: 96,
-    gap: Spacing.lg,
+    paddingHorizontal: Spacing.xl,
+    paddingTop: Spacing.sm,
+    paddingBottom: Spacing.xxxl,
+    gap: Spacing.xl,
   },
   title: {
-    fontSize: 24,
-    fontWeight: '800',
+    fontFamily: Fonts.display,
+    fontSize: 34,
+    lineHeight: 36,
+    letterSpacing: -1,
     color: Colors.textPrimary,
   },
   subtitle: {
-    fontSize: 13,
-    color: Colors.textSecondary,
-    marginTop: 2,
+    fontFamily: Fonts.bodyBold,
+    fontSize: 11,
+    letterSpacing: 1.8,
+    textTransform: 'uppercase',
+    color: Colors.primary,
+    marginBottom: 6,
   },
   controlsWrap: {
-    gap: Spacing.sm,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderBottomColor: Colors.borderStrong,
   },
   segmentedRow: {
     flexDirection: 'row',
-    backgroundColor: Colors.surfaceMuted,
-    borderRadius: Radius.lg,
-    padding: 4,
+    gap: Spacing.lg,
   },
   segmentBtn: {
-    flex: 1,
-    paddingVertical: 8,
-    borderRadius: Radius.md,
-    alignItems: 'center',
+    paddingVertical: 10,
+    borderBottomWidth: 2,
+    borderBottomColor: 'transparent',
+    marginBottom: -StyleSheet.hairlineWidth,
   },
   segmentBtnActive: {
-    backgroundColor: Colors.surface,
-    ...Shadows.card,
+    borderBottomColor: Colors.primary,
   },
   segmentText: {
-    fontSize: 13,
-    fontWeight: '600',
-    color: Colors.textSecondary,
+    fontFamily: Fonts.bodySemi,
+    fontSize: 14,
+    color: Colors.textMuted,
   },
   segmentTextActive: {
-    color: Colors.primary,
-    fontWeight: '700',
+    color: Colors.textPrimary,
   },
   scopeRow: {
     flexDirection: 'row',
-    gap: Spacing.sm,
+    backgroundColor: Colors.surface,
+    borderRadius: Radius.sm,
+    padding: 3,
   },
   scopeBtn: {
-    flex: 1,
-    paddingVertical: 8,
-    borderRadius: Radius.pill,
-    borderWidth: 1,
-    borderColor: Colors.border,
-    backgroundColor: Colors.surface,
-    alignItems: 'center',
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+    borderRadius: 9,
   },
   scopeBtnActive: {
-    backgroundColor: Colors.primary,
-    borderColor: Colors.primary,
+    backgroundColor: Colors.surfaceMuted,
   },
   scopeText: {
-    fontSize: 13,
-    fontWeight: '600',
-    color: Colors.textSecondary,
+    fontFamily: Fonts.bodySemi,
+    fontSize: 12,
+    color: Colors.textMuted,
   },
   scopeTextActive: {
-    color: Colors.surface,
-    fontWeight: '700',
+    color: Colors.textPrimary,
   },
   podiumRow: {
     flexDirection: 'row',
     alignItems: 'flex-end',
-    justifyContent: 'space-between',
-    backgroundColor: Colors.surface,
-    borderRadius: Radius.xl,
-    paddingVertical: Spacing.xl,
-    paddingHorizontal: Spacing.md,
     gap: Spacing.sm,
-    ...Shadows.card,
+    marginTop: Spacing.md,
   },
   podiumItem: {
     flex: 1,
     alignItems: 'center',
-    gap: 6,
   },
   podiumFirst: {
     marginBottom: Spacing.md,
@@ -498,9 +474,9 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   podiumAvatarText: {
+    fontFamily: Fonts.bodyExtra,
     color: Colors.surface,
     fontSize: 16,
-    fontWeight: '800',
   },
   rankBadge: {
     position: 'absolute',
@@ -517,46 +493,47 @@ const styles = StyleSheet.create({
     backgroundColor: Colors.warning,
   },
   rankBadgeText: {
+    fontFamily: Fonts.bodyExtra,
     color: Colors.surface,
     fontSize: 10,
-    fontWeight: '800',
   },
   podiumName: {
-    fontSize: 13,
-    fontWeight: '700',
+    marginTop: 8,
+    fontFamily: Fonts.bodyBold,
+    fontSize: 14,
     color: Colors.textPrimary,
-    textAlign: 'center',
   },
   podiumPoints: {
+    fontFamily: Fonts.bodySemi,
     fontSize: 12,
-    fontWeight: '700',
-    color: Colors.primary,
+    color: Colors.textSecondary,
+    marginBottom: 10,
   },
   list: {
-    gap: Spacing.md,
+    marginTop: -Spacing.sm,
   },
   rowCard: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: Colors.surface,
-    borderRadius: Radius.lg,
-    padding: Spacing.md,
     gap: Spacing.md,
-    ...Shadows.card,
+    paddingVertical: 12,
+    paddingHorizontal: Spacing.sm,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderBottomColor: Colors.borderStrong,
   },
   currentUserCard: {
-    borderWidth: 1.5,
-    borderColor: Colors.primary,
     backgroundColor: Colors.primaryLight,
+    borderRadius: Radius.sm,
+    borderBottomColor: 'transparent',
   },
   rankCol: {
     width: 34,
     alignItems: 'center',
   },
   rank: {
-    fontSize: 15,
-    fontWeight: '800',
-    color: Colors.primary,
+    fontFamily: Fonts.display,
+    fontSize: 18,
+    color: Colors.textSecondary,
   },
   deltaRow: {
     flexDirection: 'row',
@@ -564,10 +541,11 @@ const styles = StyleSheet.create({
     gap: 1,
   },
   deltaText: {
+    fontFamily: Fonts.bodyBold,
     fontSize: 10,
-    fontWeight: '700',
   },
   deltaNeutral: {
+    fontFamily: Fonts.body,
     fontSize: 10,
     color: Colors.textMuted,
   },
@@ -583,25 +561,26 @@ const styles = StyleSheet.create({
     backgroundColor: Colors.success,
   },
   avatarText: {
+    fontFamily: Fonts.bodyExtra,
     color: Colors.surface,
     fontSize: 14,
-    fontWeight: '800',
   },
   info: {
     flex: 1,
   },
   name: {
+    fontFamily: Fonts.bodyBold,
     fontSize: 15,
-    fontWeight: '700',
     color: Colors.textPrimary,
   },
   meta: {
+    fontFamily: Fonts.body,
     fontSize: 12,
     color: Colors.textSecondary,
   },
   points: {
-    fontSize: 14,
-    fontWeight: '800',
+    fontFamily: Fonts.display,
+    fontSize: 18,
     color: Colors.textPrimary,
   },
   stickyContainer: {
@@ -625,5 +604,51 @@ const styles = StyleSheet.create({
     height: 68,
     borderRadius: Radius.lg,
     backgroundColor: Colors.border,
+  },
+  youTag: {
+    fontFamily: Fonts.bodyBold,
+    fontSize: 10,
+    letterSpacing: 1.4,
+    textTransform: 'uppercase',
+    color: Colors.primary,
+    marginBottom: 6,
+  },
+  podiumBlock: {
+    alignSelf: 'stretch',
+    alignItems: 'center',
+    justifyContent: 'flex-start',
+    paddingTop: 10,
+    borderBottomLeftRadius: 0,
+    borderBottomRightRadius: 0,
+  },
+  podiumRank: {
+    fontFamily: Fonts.display,
+    fontSize: 34,
+    color: Palette.ink,
+  },
+  noClass: {
+    gap: Spacing.sm,
+    paddingVertical: Spacing.xl,
+    paddingLeft: Spacing.md,
+    borderLeftWidth: 3,
+    borderLeftColor: Colors.primary,
+  },
+  noClassTitle: {
+    fontFamily: Fonts.display,
+    fontSize: 22,
+    letterSpacing: -0.4,
+    color: Colors.textPrimary,
+  },
+  noClassBody: {
+    fontFamily: Fonts.body,
+    fontSize: 14,
+    lineHeight: 20,
+    color: Colors.textSecondary,
+  },
+  noClassLink: {
+    marginTop: Spacing.xs,
+    fontFamily: Fonts.bodyBold,
+    fontSize: 14,
+    color: Colors.primary,
   },
 });

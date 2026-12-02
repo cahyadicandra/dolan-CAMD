@@ -1,37 +1,22 @@
-import React, { useState, useEffect } from 'react';
-import { StatusBar } from 'expo-status-bar';
-import { SafeAreaView } from 'react-native-safe-area-context';
-import {
-  View,
-  Text,
-  StyleSheet,
-  TouchableOpacity,
-  ScrollView,
-} from 'react-native';
 import { useRouter } from 'expo-router';
-import { Ionicons } from '@expo/vector-icons';
+import { StatusBar } from 'expo-status-bar';
+import React, { useEffect, useRef, useState } from 'react';
+import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
+import { Colors, Fonts, Palette, Radius, Spacing } from '../../../src/constants/theme';
 import { useTerritory } from '../../../src/context/TerritoryContext';
 import { sproutTiles } from '../../../src/features/territory/grid';
-import { TerritoryGrid } from '../../../src/features/territory/TerritoryGrid';
 import { TeamTurnBanner } from '../../../src/features/territory/TeamTurnBanner';
+import { TerritoryGrid } from '../../../src/features/territory/TerritoryGrid';
 
 export default function TerritoryPickScreen() {
   const router = useRouter();
-  const {
-    grid,
-    teams,
-    turn,
-    myTeamId,
-    isCaptain,
-    selectedTile,
-    selectTile,
-    confirmPickTile,
-  } = useTerritory();
+  const { grid, teams, turn, myTeamId, isCaptain, selectedTile, selectTile, confirmPickTile } = useTerritory();
 
   const currentTeam = teams.find((t) => t.id === turn.teamId) || teams[0];
   const myTeam = teams.find((t) => t.id === myTeamId) || teams[0];
 
-  // Hitung petak tunas yang sah untuk dipilih
+  // Petak tunas yang sah untuk dipilih
   const selectable = sproutTiles(grid, turn.teamId);
 
   // Timer lokal 45 detik
@@ -39,21 +24,18 @@ export default function TerritoryPickScreen() {
 
   useEffect(() => {
     const timer = setInterval(() => {
-      setSecondsLeft((prev) => {
-        if (prev <= 1) {
-          clearInterval(timer);
-          // Jika waktu habis dan kapten belum memilih, otomatis pilih petak tunas pertama
-          if (isCaptain && selectable.length > 0) {
-            selectTile(selectable[0]);
-          }
-          return 0;
-        }
-        return prev - 1;
-      });
+      setSecondsLeft((prev) => (prev <= 1 ? 0 : prev - 1));
     }, 1000);
-
     return () => clearInterval(timer);
-  }, [isCaptain, selectable]);
+  }, []);
+
+  // Waktu habis dan kapten belum memilih: pilih petak tunas pertama
+  const autoPicked = useRef(false);
+  useEffect(() => {
+    if (secondsLeft > 0 || autoPicked.current) return;
+    autoPicked.current = true;
+    if (isCaptain && !selectedTile && selectable.length > 0) selectTile(selectable[0]);
+  }, [secondsLeft, isCaptain, selectedTile, selectable, selectTile]);
 
   const handleConfirmPick = () => {
     if (!selectedTile) return;
@@ -61,38 +43,34 @@ export default function TerritoryPickScreen() {
     router.replace('/arena/territory/discuss');
   };
 
+  const urgent = secondsLeft <= 10;
+  const namaTim = myTeam.name.replace(/^Tim /, '');
+
   return (
     <SafeAreaView style={styles.safeArea}>
       <StatusBar style="light" />
-      <ScrollView contentContainerStyle={styles.scrollContent}>
-        {/* Banner Giliran & Musim */}
-        <TeamTurnBanner
-          currentTeam={currentTeam}
-          season={turn.season}
-          totalSeasons={turn.totalSeasons}
-          isCaptain={isCaptain}
-        />
-
-        {/* Timer Bar */}
-        <View style={styles.timerRow}>
-          <Ionicons name="time-outline" size={16} color="#F59E0B" />
-          <Text style={styles.timerText}>Waktu memilih: {secondsLeft} dtk</Text>
+      <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
+        <View style={styles.topRow}>
+          <View style={styles.turn}>
+            <TeamTurnBanner
+              currentTeam={currentTeam}
+              season={turn.season}
+              totalSeasons={turn.totalSeasons}
+              isCaptain={isCaptain}
+            />
+          </View>
+          <View style={styles.timer}>
+            <Text style={[styles.timerValue, urgent && styles.timerUrgent]}>{secondsLeft}</Text>
+            <Text style={styles.timerLabel}>detik</Text>
+          </View>
         </View>
 
-        {/* Petunjuk Aksi */}
-        <View style={styles.instructionBox}>
-          {isCaptain ? (
-            <Text style={styles.instructionText}>
-              👑 <Text style={styles.boldText}>Kamu adalah Kapten:</Text> Ketuk salah satu petak bertanda tunas (<Text style={{ color: '#34D399' }}>🌱</Text>) untuk ditanam.
-            </Text>
-          ) : (
-            <Text style={styles.instructionText}>
-              🌾 <Text style={styles.boldText}>Musyawarah Tim:</Text> Kapten sedang memilih petak tunas yang akan direbut.
-            </Text>
-          )}
-        </View>
+        <Text style={styles.hint}>
+          {isCaptain
+            ? 'Ketuk petak bergaris oranye di samping sawah timmu.'
+            : `Kapten ${namaTim} sedang memilih petak.`}
+        </Text>
 
-        {/* Papan Grid 5x5 */}
         <TerritoryGrid
           grid={grid}
           teams={teams}
@@ -101,48 +79,44 @@ export default function TerritoryPickScreen() {
           onSelectTile={isCaptain ? selectTile : undefined}
         />
 
-        {/* Panel Informasi Petak Terpilih */}
-        <View style={styles.infoCard}>
+        <View style={styles.selection}>
           {selectedTile ? (
-            <View style={styles.selectedInfo}>
-              <View>
-                <Text style={styles.infoSubtitle}>Petak Terpilih:</Text>
-                <Text style={styles.infoTitle}>
-                  Baris {selectedTile.row + 1}, Kolom {selectedTile.col + 1}
-                  {selectedTile.isBarn ? ' (🌾 Lumbung Padi)' : ''}
+            <>
+              <View style={styles.selectionBody}>
+                <Text style={styles.selectionLabel}>Petak dipilih</Text>
+                <Text style={styles.selectionTitle}>
+                  {selectedTile.isBarn
+                    ? 'Lumbung padi'
+                    : `Baris ${selectedTile.row + 1}, kolom ${selectedTile.col + 1}`}
                 </Text>
               </View>
-              <View style={styles.pointsBadge}>
-                <Text style={styles.pointsBadgeText}>+{selectedTile.value} Poin</Text>
-              </View>
-            </View>
+              <Text style={styles.selectionValue}>+{selectedTile.value}</Text>
+            </>
           ) : (
-            <Text style={styles.noSelectionText}>
-              {isCaptain
-                ? 'Belum ada petak yang dipilih. Ketuk petak 🌱 pada papan!'
-                : 'Menunggu kapten menentukan petak sawah...'}
+            <Text style={styles.selectionEmpty}>
+              {isCaptain ? 'Belum ada petak dipilih.' : 'Menunggu pilihan kapten…'}
             </Text>
           )}
         </View>
+      </ScrollView>
 
-        {/* Tombol Aksi Bawah */}
-        {isCaptain ? (
-          <TouchableOpacity
-            style={[styles.confirmBtn, !selectedTile && styles.confirmBtnDisabled]}
+      {isCaptain ? (
+        <View style={styles.footer}>
+          <Pressable
+            style={({ pressed }) => [
+              styles.confirmBtn,
+              !selectedTile && styles.confirmBtnDisabled,
+              pressed && !!selectedTile && styles.pressed,
+            ]}
             disabled={!selectedTile}
             onPress={handleConfirmPick}
           >
             <Text style={styles.confirmBtnText}>
-              {selectedTile ? `Tanam di Petak Ini (+${selectedTile.value} Poin) 🌱` : 'Pilih Petak Dulu'}
+              {selectedTile ? `Rebut petak ini · +${selectedTile.value}` : 'Pilih petak dulu'}
             </Text>
-          </TouchableOpacity>
-        ) : (
-          <View style={styles.memberWaitBox}>
-            <Ionicons name="hourglass-outline" size={20} color="#94A3B8" />
-            <Text style={styles.memberWaitText}>Menunggu kapten mengonfirmasi petak...</Text>
-          </View>
-        )}
-      </ScrollView>
+          </Pressable>
+        </View>
+      ) : null}
     </SafeAreaView>
   );
 }
@@ -150,126 +124,100 @@ export default function TerritoryPickScreen() {
 const styles = StyleSheet.create({
   safeArea: {
     flex: 1,
-    backgroundColor: '#0B0F26',
+    backgroundColor: Colors.arenaBg,
   },
-  scrollContent: {
-    paddingBottom: 40,
-    alignItems: 'center',
+  content: {
+    paddingHorizontal: Spacing.xl,
+    paddingTop: Spacing.lg,
+    paddingBottom: Spacing.xxl,
+    gap: Spacing.lg,
   },
-  timerRow: {
+  topRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 6,
-    marginVertical: 4,
+    gap: Spacing.md,
   },
-  timerText: {
-    color: '#F59E0B',
-    fontSize: 13,
-    fontWeight: '700',
+  turn: {
+    flex: 1,
   },
-  instructionBox: {
-    backgroundColor: '#151B38',
-    paddingVertical: 10,
-    paddingHorizontal: 16,
-    borderRadius: 12,
-    borderWidth: 1,
-    borderColor: '#28315A',
-    marginHorizontal: 20,
-    marginVertical: 6,
-    width: '90%',
+  timer: {
+    alignItems: 'flex-end',
   },
-  instructionText: {
-    color: '#94A3B8',
-    fontSize: 12,
-    textAlign: 'center',
-    lineHeight: 18,
+  timerValue: {
+    fontFamily: Fonts.display,
+    fontSize: 34,
+    lineHeight: 36,
+    color: Colors.textPrimary,
   },
-  boldText: {
-    color: '#F8FAFC',
-    fontWeight: '800',
+  timerUrgent: {
+    color: Colors.danger,
   },
-  infoCard: {
-    width: '90%',
-    backgroundColor: '#151B38',
-    borderRadius: 14,
-    padding: 14,
-    borderWidth: 1,
-    borderColor: '#28315A',
-    marginTop: 6,
-    marginBottom: 16,
-    minHeight: 65,
-    justifyContent: 'center',
-  },
-  selectedInfo: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-  },
-  infoSubtitle: {
-    color: '#94A3B8',
+  timerLabel: {
+    fontFamily: Fonts.bodySemi,
     fontSize: 11,
-    fontWeight: '600',
-    textTransform: 'uppercase',
+    color: Colors.textMuted,
   },
-  infoTitle: {
-    color: '#F8FAFC',
+  hint: {
+    fontFamily: Fonts.body,
     fontSize: 14,
-    fontWeight: '800',
-    marginTop: 2,
+    lineHeight: 20,
+    color: Colors.textSecondary,
   },
-  pointsBadge: {
-    backgroundColor: '#064E3B',
-    paddingHorizontal: 10,
-    paddingVertical: 6,
-    borderRadius: 8,
-    borderWidth: 1,
-    borderColor: '#34D399',
+  selection: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    minHeight: 64,
+    paddingVertical: Spacing.md,
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderColor: Colors.borderStrong,
   },
-  pointsBadgeText: {
-    color: '#34D399',
-    fontSize: 12,
-    fontWeight: '900',
+  selectionBody: {
+    flex: 1,
   },
-  noSelectionText: {
-    color: '#64748B',
-    fontSize: 12,
-    textAlign: 'center',
-    fontStyle: 'italic',
+  selectionLabel: {
+    fontFamily: Fonts.bodyBold,
+    fontSize: 11,
+    letterSpacing: 1.4,
+    textTransform: 'uppercase',
+    color: Colors.textMuted,
+  },
+  selectionTitle: {
+    fontFamily: Fonts.bodyBold,
+    fontSize: 16,
+    color: Colors.textPrimary,
+  },
+  selectionValue: {
+    fontFamily: Fonts.display,
+    fontSize: 28,
+    color: Palette.accent,
+  },
+  selectionEmpty: {
+    fontFamily: Fonts.body,
+    fontSize: 14,
+    color: Colors.textMuted,
+  },
+  footer: {
+    paddingHorizontal: Spacing.xl,
+    paddingBottom: Spacing.lg,
   },
   confirmBtn: {
-    width: '90%',
-    backgroundColor: '#10B981',
-    paddingVertical: 14,
-    borderRadius: 14,
+    backgroundColor: Colors.primary,
+    borderRadius: Radius.lg,
+    paddingVertical: 16,
     alignItems: 'center',
-    shadowColor: '#10B981',
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.3,
-    shadowRadius: 8,
-    elevation: 4,
+    borderBottomWidth: 4,
+    borderBottomColor: 'rgba(0,0,0,0.18)',
   },
   confirmBtnDisabled: {
-    backgroundColor: '#1E264A',
-    shadowOpacity: 0,
-    elevation: 0,
+    opacity: 0.4,
+  },
+  pressed: {
+    transform: [{ translateY: 2 }],
   },
   confirmBtnText: {
-    color: '#FFFFFF',
-    fontSize: 15,
-    fontWeight: '900',
-  },
-  memberWaitBox: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-    backgroundColor: '#151B38',
-    paddingVertical: 12,
-    paddingHorizontal: 18,
-    borderRadius: 12,
-  },
-  memberWaitText: {
-    color: '#94A3B8',
-    fontSize: 13,
-    fontWeight: '700',
+    fontFamily: Fonts.bodyExtra,
+    fontSize: 16,
+    color: Colors.onPrimary,
   },
 });

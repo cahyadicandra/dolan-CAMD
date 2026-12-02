@@ -1,6 +1,7 @@
+import { USE_MOCK } from '../config/env';
 import { speedMockScenario } from '../features/speed/mockScenario';
-import {
-  AnswerKey,
+import type { MaskotId } from '../types/api';
+import type {
   AnswerSubmitPayload,
   LeaderboardShowPayload,
   LiveAnswerResult,
@@ -10,12 +11,25 @@ import {
   RoomFinishedPayload,
   RoomJoinPayload,
 } from '../types/speed';
+import { cmsArenaEngine } from './api/cmsArenaEngine';
+import type { ArenaEngine, JoinResult } from './arenaEngine';
 
-// Struktur penyimpanan lokal sederhana untuk rejoin
+/**
+ * Pintu masuk alur ASALink Arena untuk layar.
+ * - `EXPO_PUBLIC_API_URL` kosong -> simulasi lokal (mock)
+ * - terisi -> Dolan-cms (REST + socket.io, docs/API.md)
+ */
+const engine: ArenaEngine = USE_MOCK ? speedMockScenario : cmsArenaEngine;
+
+export const isMockMode = USE_MOCK;
+
+// Data untuk masuk ulang (rejoin) bila aplikasi tertutup di tengah sesi
 export interface SavedSession {
   code: string;
   playerId: string;
   nickname: string;
+  maskot?: MaskotId;
+  nis?: string;
   savedAt: number;
 }
 
@@ -23,7 +37,7 @@ let memorySavedSession: SavedSession | null = null;
 
 export interface ArenaService {
   validateRoomCode(code: string): Promise<{ valid: boolean; normalized: string; reason?: string }>;
-  joinRoom(payload: RoomJoinPayload): Promise<{ ok: true; room: Room } | { ok: false; reason: string; message: string }>;
+  joinRoom(payload: RoomJoinPayload): Promise<JoinResult>;
   submitAnswer(payload: AnswerSubmitPayload): void;
   leaveRoom(): void;
   on(event: 'room:joined', handler: (data: { room: Room; me: Player }) => void): () => void;
@@ -41,71 +55,54 @@ export interface ArenaService {
 }
 
 export const arenaService: ArenaService = {
-  /**
-   * Validasi awal kode room 6 digit
-   */
-  async validateRoomCode(code: string): Promise<{ valid: boolean; normalized: string; reason?: string }> {
+  /** Kode ruang = 6 angka (docs/API.md: `kodeRuang`). */
+  async validateRoomCode(code: string) {
     const normalized = code.replace(/\s+/g, '');
-    if (normalized.length !== 6 || !/^\d{6}$/.test(normalized)) {
-      return { valid: false, normalized, reason: 'Kode room harus terdiri dari 6 digit angka.' };
+    if (!/^\d{6}$/.test(normalized)) {
+      return { valid: false, normalized, reason: 'Kode ruang harus 6 digit angka.' };
     }
     return { valid: true, normalized };
   },
 
-  /**
-   * Bergabung ke room (menggunakan mock engine / socket saat siap)
-   */
-  async joinRoom(
-    payload: RoomJoinPayload
-  ): Promise<{ ok: true; room: Room } | { ok: false; reason: string; message: string }> {
-    const res = await speedMockScenario.joinRoom(payload);
+  async joinRoom(payload: RoomJoinPayload) {
+    const res = await engine.joinRoom(payload);
     if (res.ok) {
       this.saveSession({
         code: payload.code,
         playerId: payload.playerId || `usr-${Date.now()}`,
         nickname: payload.nickname,
+        maskot: payload.maskot,
+        nis: payload.nis,
         savedAt: Date.now(),
       });
     }
     return res;
   },
 
-  /**
-   * Kirim jawaban siswa
-   */
-  submitAnswer(payload: AnswerSubmitPayload): void {
-    speedMockScenario.submitAnswer(payload);
+  submitAnswer(payload: AnswerSubmitPayload) {
+    engine.submitAnswer(payload);
   },
 
-  /**
-   * Keluar dari room
-   */
-  leaveRoom(): void {
+  leaveRoom() {
     this.clearSession();
-    speedMockScenario.leaveRoom();
+    engine.leaveRoom();
   },
 
-  /**
-   * Event subscriptions (implementasi tunggal yang aman untuk Babel/Metro)
-   */
   on(event: string, handler: (data: any) => void): () => void {
-    return speedMockScenario.on(event, handler);
+    return engine.on(event, handler);
   },
 
   off(event: string, handler: (data: any) => void): void {
-    speedMockScenario.off(event, handler);
+    engine.off(event, handler);
   },
 
-  /**
-   * Pengelolaan sesi untuk fitur rejoin
-   */
-  saveSession(session: SavedSession): void {
+  saveSession(session: SavedSession) {
     memorySavedSession = session;
   },
 
-  loadSession(): SavedSession | null {
+  loadSession() {
     if (!memorySavedSession) return null;
-    // Anggap sesi hangus jika lebih dari 2 jam
+    // Sesi dianggap hangus setelah 2 jam
     if (Date.now() - memorySavedSession.savedAt > 2 * 60 * 60 * 1000) {
       memorySavedSession = null;
       return null;
@@ -113,7 +110,7 @@ export const arenaService: ArenaService = {
     return memorySavedSession;
   },
 
-  clearSession(): void {
+  clearSession() {
     memorySavedSession = null;
   },
 };

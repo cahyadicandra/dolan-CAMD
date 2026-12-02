@@ -8,7 +8,7 @@ export default function TerritoryLayout() {
       <Stack
         screenOptions={{
           headerShown: false,
-          contentStyle: { backgroundColor: '#0B0F26' },
+          contentStyle: { backgroundColor: '#120F2B' },
           animation: 'fade',
         }}
       />

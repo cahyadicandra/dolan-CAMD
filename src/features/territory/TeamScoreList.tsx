@@ -1,50 +1,40 @@
 import React from 'react';
-import { View, Text, StyleSheet } from 'react-native';
+import { StyleSheet, Text, View } from 'react-native';
+import { Petak } from '../../components/ui/Petak';
+import { Colors, Fonts, Palette } from '../../constants/theme';
 import { Team, TeamId } from '../../types/territory';
 
 interface TeamScoreListProps {
   teams: Team[];
   myTeamId?: TeamId;
+  title?: string;
 }
 
-export const TeamScoreList: React.FC<TeamScoreListProps> = ({ teams, myTeamId }) => {
-  // Urutkan tim berdasarkan skor tertinggi
-  const sortedTeams = [...teams].sort((a, b) => b.score - a.score);
+/** Skor tim: petak huruf tim + nama + jumlah petak + poin. */
+export const TeamScoreList: React.FC<TeamScoreListProps> = ({ teams, myTeamId, title = 'Hasil panen' }) => {
+  const sorted = [...teams].sort((a, b) => b.score - a.score);
 
   return (
     <View style={styles.container}>
-      <Text style={styles.headerTitle}>🌾 Hasil Panen Sementara</Text>
-
-      <View style={styles.list}>
-        {sortedTeams.map((team, index) => {
-          const isMyTeam = team.id === myTeamId;
-
-          return (
-            <View
-              key={team.id}
-              style={[
-                styles.teamRow,
-                isMyTeam && styles.myTeamRow,
-                { borderLeftColor: team.color },
-              ]}
-            >
-              <View style={styles.rankAndInfo}>
-                <Text style={styles.rankText}>#{index + 1}</Text>
-                <View style={[styles.teamIndicator, { backgroundColor: team.color }]} />
-                <Text style={[styles.teamNameText, isMyTeam && styles.myTeamNameText]}>
-                  {team.name}
-                  {isMyTeam ? ' (Tim Kamu)' : ''}
-                </Text>
-              </View>
-
-              <View style={styles.statsRow}>
-                <Text style={styles.tileCountText}>{team.tiles} Petak</Text>
-                <Text style={styles.scoreText}>{team.score} Poin</Text>
-              </View>
+      <Text style={styles.title}>{title}</Text>
+      {sorted.map((team, i) => {
+        const mine = team.id === myTeamId;
+        return (
+          <View key={team.id} style={[styles.row, i < sorted.length - 1 && styles.divider, mine && styles.mine]}>
+            <Text style={styles.rank}>{i + 1}</Text>
+            <Petak color={team.color} radius={9} depth={3} style={styles.tile}>
+              <Text style={styles.tileLetter}>{team.id}</Text>
+            </Petak>
+            <View style={styles.body}>
+              <Text style={styles.name}>{team.name.replace(/^Tim /, '')}</Text>
+              <Text style={styles.meta}>
+                {team.tiles} petak{mine ? ' · timmu' : ''}
+              </Text>
             </View>
-          );
-        })}
-      </View>
+            <Text style={[styles.score, mine && styles.scoreMine]}>{team.score}</Text>
+          </View>
+        );
+      })}
     </View>
   );
 };
@@ -52,76 +42,66 @@ export const TeamScoreList: React.FC<TeamScoreListProps> = ({ teams, myTeamId })
 const styles = StyleSheet.create({
   container: {
     width: '100%',
-    paddingHorizontal: 20,
-    marginVertical: 10,
   },
-  headerTitle: {
-    color: '#94A3B8',
-    fontSize: 13,
-    fontWeight: '800',
-    marginBottom: 8,
-    textTransform: 'uppercase',
-    letterSpacing: 0.5,
+  title: {
+    fontFamily: Fonts.display,
+    fontSize: 22,
+    letterSpacing: -0.4,
+    color: Colors.textPrimary,
+    marginBottom: 6,
   },
-  list: {
-    backgroundColor: '#151B38',
-    borderRadius: 12,
-    borderWidth: 1,
-    borderColor: '#28315A',
-    overflow: 'hidden',
-  },
-  teamRow: {
+  row: {
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'space-between',
+    gap: 12,
     paddingVertical: 10,
-    paddingHorizontal: 12,
-    borderBottomWidth: 1,
-    borderBottomColor: '#1E264A',
-    borderLeftWidth: 4,
+    paddingHorizontal: 6,
   },
-  myTeamRow: {
-    backgroundColor: 'rgba(99, 102, 241, 0.12)',
+  divider: {
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderBottomColor: Colors.borderStrong,
   },
-  rankAndInfo: {
-    flexDirection: 'row',
+  mine: {
+    backgroundColor: Colors.primaryLight,
+    borderRadius: 12,
+    borderBottomColor: 'transparent',
+  },
+  rank: {
+    width: 14,
+    fontFamily: Fonts.display,
+    fontSize: 15,
+    color: Colors.textMuted,
+  },
+  tile: {
+    width: 32,
+    height: 34,
     alignItems: 'center',
+    justifyContent: 'center',
+  },
+  tileLetter: {
+    fontFamily: Fonts.display,
+    fontSize: 16,
+    color: Palette.ink,
+  },
+  body: {
     flex: 1,
   },
-  rankText: {
-    color: '#64748B',
-    fontSize: 13,
-    fontWeight: '800',
-    width: 24,
+  name: {
+    fontFamily: Fonts.bodyBold,
+    fontSize: 15,
+    color: Colors.textPrimary,
   },
-  teamIndicator: {
-    width: 10,
-    height: 10,
-    borderRadius: 5,
-    marginRight: 8,
-  },
-  teamNameText: {
-    color: '#F8FAFC',
-    fontSize: 13,
-    fontWeight: '700',
-  },
-  myTeamNameText: {
-    color: '#FDE047',
-    fontWeight: '900',
-  },
-  statsRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-  },
-  tileCountText: {
-    color: '#94A3B8',
+  meta: {
+    fontFamily: Fonts.body,
     fontSize: 12,
-    fontWeight: '600',
-    marginRight: 12,
+    color: Colors.textSecondary,
   },
-  scoreText: {
-    color: '#34D399',
-    fontSize: 13,
-    fontWeight: '900',
+  score: {
+    fontFamily: Fonts.display,
+    fontSize: 20,
+    color: Colors.textPrimary,
+  },
+  scoreMine: {
+    color: Colors.primary,
   },
 });

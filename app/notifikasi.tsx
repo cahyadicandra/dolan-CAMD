@@ -12,7 +12,7 @@ import {
   View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { Colors, Radius, Shadows, Spacing } from '../src/constants/theme';
+import { Colors, Fonts, Palette, Radius, Spacing } from '../src/constants/theme';
 import {
   getNotifications,
   markNotificationRead,
@@ -40,11 +40,11 @@ function getNotificationAccent(type: NotificationItem['type']): {
 } {
   switch (type) {
     case 'live_session':
-      return { bg: Colors.primaryLight, color: Colors.primary };
+      return { bg: Palette.tileB, color: Palette.ink };
     case 'rank_up':
-      return { bg: Colors.successLight, color: Colors.success };
+      return { bg: Palette.tileC, color: Palette.ink };
     case 'badge_unlocked':
-      return { bg: Colors.warningLight, color: Colors.warning };
+      return { bg: Palette.tileBarn, color: Palette.ink };
     default:
       return { bg: Colors.surfaceMuted, color: Colors.textSecondary };
   }
@@ -101,7 +101,7 @@ export default function NotifikasiScreen() {
 
   return (
     <SafeAreaView style={styles.safeArea} edges={['top', 'bottom']}>
-      <StatusBar style="dark" />
+      <StatusBar style="light" />
       <View style={styles.topBar}>
         <Pressable onPress={() => router.back()} style={styles.backButton}>
           <Ionicons name="arrow-back" size={22} color={Colors.textPrimary} />
@@ -166,7 +166,7 @@ export default function NotifikasiScreen() {
                   </View>
                   <View style={styles.cardBody}>
                     <View style={styles.titleRow}>
-                      <Text style={styles.cardTitle} numberOfLines={1}>
+                      <Text style={[styles.cardTitle, item.isRead && { color: Colors.textSecondary }]} numberOfLines={2}>
                         {item.title}
                       </Text>
                       {!item.isRead ? <View style={styles.unreadDot} /> : null}
@@ -194,25 +194,24 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'space-between',
     paddingHorizontal: Spacing.lg,
-    paddingVertical: Spacing.md,
+    paddingTop: Spacing.sm,
+    paddingBottom: Spacing.sm,
   },
   backButton: {
     width: 40,
     height: 40,
-    borderRadius: Radius.pill,
-    backgroundColor: Colors.surface,
     justifyContent: 'center',
     alignItems: 'center',
-    ...Shadows.card,
   },
   topBarTitle: {
-    fontSize: 16,
-    fontWeight: '800',
+    fontFamily: Fonts.display,
+    fontSize: 20,
+    letterSpacing: -0.4,
     color: Colors.textPrimary,
   },
   markAllText: {
-    fontSize: 12,
-    fontWeight: '700',
+    fontFamily: Fonts.bodyBold,
+    fontSize: 13,
     color: Colors.primary,
   },
   spacer: {
@@ -224,8 +223,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   content: {
-    padding: Spacing.lg,
-    gap: Spacing.md,
+    paddingHorizontal: Spacing.xl,
     paddingBottom: Spacing.xxxl,
   },
   emptyBox: {
@@ -236,30 +234,27 @@ const styles = StyleSheet.create({
     gap: Spacing.sm,
   },
   emptyText: {
+    fontFamily: Fonts.body,
     fontSize: 14,
     color: Colors.textSecondary,
   },
   card: {
     flexDirection: 'row',
-    alignItems: 'flex-start',
-    backgroundColor: Colors.surface,
-    borderRadius: Radius.lg,
-    padding: Spacing.md,
     gap: Spacing.md,
-    ...Shadows.card,
+    paddingVertical: Spacing.lg,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderBottomColor: Colors.borderStrong,
   },
   cardUnread: {
-    borderWidth: 1,
-    borderColor: Colors.primary,
-    backgroundColor: Colors.primaryLight,
+    opacity: 1,
   },
   pressed: {
-    opacity: 0.9,
+    opacity: 0.7,
   },
   iconBox: {
-    width: 42,
-    height: 42,
-    borderRadius: Radius.md,
+    width: 40,
+    height: 40,
+    borderRadius: 11,
     justifyContent: 'center',
     alignItems: 'center',
   },
@@ -269,30 +264,32 @@ const styles = StyleSheet.create({
   },
   titleRow: {
     flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
+    alignItems: 'flex-start',
     gap: Spacing.sm,
   },
   cardTitle: {
     flex: 1,
-    fontSize: 14,
-    fontWeight: '700',
+    fontFamily: Fonts.bodyBold,
+    fontSize: 15,
+    lineHeight: 20,
     color: Colors.textPrimary,
   },
   unreadDot: {
+    marginTop: 6,
     width: 8,
     height: 8,
-    borderRadius: Radius.pill,
-    backgroundColor: Colors.danger,
+    borderRadius: 4,
+    backgroundColor: Colors.primary,
   },
   cardDesc: {
+    fontFamily: Fonts.body,
     fontSize: 13,
+    lineHeight: 19,
     color: Colors.textSecondary,
-    lineHeight: 18,
   },
   cardTime: {
+    fontFamily: Fonts.bodySemi,
     fontSize: 11,
     color: Colors.textMuted,
-    marginTop: 2,
   },
 });

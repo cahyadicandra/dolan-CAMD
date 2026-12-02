@@ -1,10 +1,11 @@
+import { isJawabanBenar, kunciSebagaiArray } from '../../../src/utils/soal';
 import { Ionicons } from '@expo/vector-icons';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { Colors, Radius, Shadows, Spacing } from '../../../src/constants/theme';
+import { Colors, Fonts, Spacing } from '../../../src/constants/theme';
 import { QuestionView } from '../../../src/features/practice/_temp/QuestionView';
 import { getQuestionsForModule } from '../../../src/features/practice/practiceQuestions';
 import {
@@ -50,12 +51,12 @@ export default function PracticePlayScreen() {
       1,
       Math.round((Date.now() - questionStartRef.current) / 1000),
     );
-    const isCorrect = key === currentQuestion.correctKey;
+    const isCorrect = isJawabanBenar(currentQuestion.correctKey, key);
 
     const record: PracticeAnswerRecord = {
       questionId: currentQuestion.id,
       selectedKey: key,
-      correctKey: currentQuestion.correctKey,
+      correctKey: kunciSebagaiArray(currentQuestion.correctKey)[0] ?? key,
       isCorrect,
       timeSpentSeconds,
     };
@@ -134,7 +135,7 @@ export default function PracticePlayScreen() {
 
   return (
     <SafeAreaView style={styles.safeArea} edges={['top', 'bottom']}>
-      <StatusBar style="dark" />
+      <StatusBar style="light" />
       <View style={styles.topBar}>
         <Pressable onPress={() => router.back()} style={styles.closeButton}>
           <Ionicons name="close" size={22} color={Colors.textPrimary} />
@@ -172,27 +173,27 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'space-between',
     paddingHorizontal: Spacing.lg,
-    paddingVertical: Spacing.md,
+    paddingTop: Spacing.sm,
   },
   closeButton: {
     width: 40,
     height: 40,
-    borderRadius: Radius.pill,
-    backgroundColor: Colors.surface,
     justifyContent: 'center',
     alignItems: 'center',
-    ...Shadows.card,
   },
   topBarTitle: {
-    fontSize: 16,
-    fontWeight: '700',
-    color: Colors.textPrimary,
+    fontFamily: Fonts.bodyBold,
+    fontSize: 11,
+    letterSpacing: 1.6,
+    textTransform: 'uppercase',
+    color: Colors.primary,
   },
   spacer: {
     width: 40,
   },
   content: {
-    padding: Spacing.lg,
+    paddingHorizontal: Spacing.xl,
+    paddingTop: Spacing.md,
     paddingBottom: Spacing.xxxl,
   },
 });

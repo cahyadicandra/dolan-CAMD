@@ -1,11 +1,14 @@
 import { SPEED_QUESTIONS } from '../../data/speed';
 import type { QuizQuestion } from '../../types';
 
+const PRACTICE_SPEED = SPEED_QUESTIONS.filter((q) => q.type !== 'pilihan_ganda_kompleks');
+
 const PRACTICE_QUESTIONS_MAP: Record<string, QuizQuestion[]> = {
-  'prac-01': SPEED_QUESTIONS.map((q, idx) => ({
+  // Latihan mandiri masih satu jawaban per soal; soal 'pilih lebih dari satu' hanya di arena.
+  'prac-01': PRACTICE_SPEED.map((q, idx) => ({
     ...q,
     index: idx + 1,
-    total: SPEED_QUESTIONS.length,
+    total: PRACTICE_SPEED.length,
   })),
   'prac-02': [
     {

@@ -1,17 +1,20 @@
-import React from 'react';
-import { StatusBar } from 'expo-status-bar';
-import { SafeAreaView } from 'react-native-safe-area-context';
-import {
-  View,
-  Text,
-  StyleSheet,
-  ScrollView,
-  TouchableOpacity,
-} from 'react-native';
 import { useRouter } from 'expo-router';
-import { Ionicons } from '@expo/vector-icons';
+import { StatusBar } from 'expo-status-bar';
+import React from 'react';
+import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
+import { MaskotAvatar } from '../../../src/components/ui/MaskotAvatar';
+import { Petak } from '../../../src/components/ui/Petak';
+import { Eyebrow } from '../../../src/components/ui/Typo';
+import { Colors, Fonts, Palette, Radius, Spacing } from '../../../src/constants/theme';
 import { useTerritory } from '../../../src/context/TerritoryContext';
 import { MOCK_PLAYERS_TEAM_A } from '../../../src/data/territory';
+
+const ATURAN = [
+  ['Pilih petak', 'Kapten memilih petak kosong yang bersebelahan dengan sawah tim (bertanda oranye).'],
+  ['Diskusi', 'Semua anggota memberi saran jawaban, kapten mengirim jawaban tim.'],
+  ['Panen', 'Jawaban benar merebut petak. Lumbung di tengah bernilai 500.'],
+] as const;
 
 export default function TerritoryLobbyScreen() {
   const router = useRouter();
@@ -19,6 +22,7 @@ export default function TerritoryLobbyScreen() {
 
   const myTeam = teams.find((t) => t.id === myTeamId) || teams[0];
   const otherTeams = teams.filter((t) => t.id !== myTeamId);
+  const myId = mockRole === 'captain' ? 'p-1' : 'p-2';
 
   const handleStartGame = () => {
     resetGame();
@@ -28,154 +32,103 @@ export default function TerritoryLobbyScreen() {
   return (
     <SafeAreaView style={styles.safeArea}>
       <StatusBar style="light" />
-      <ScrollView contentContainerStyle={styles.scrollContent}>
-        {/* Header */}
-        <View style={styles.header}>
-          <TouchableOpacity onPress={() => router.replace('/arena/join')} style={styles.backBtn}>
-            <Ionicons name="arrow-back" size={24} color="#F8FAFC" />
-          </TouchableOpacity>
-          <View style={styles.headerTitleBox}>
-            <Text style={styles.headerSubtitle}>ASALink Arena • Mode Tim</Text>
-            <Text style={styles.headerTitle}>🌾 Rebut Sawah</Text>
-          </View>
-          <View style={{ width: 40 }} />
+
+      <View style={styles.header}>
+        <Pressable onPress={() => router.replace('/arena/join')} hitSlop={8} style={styles.exitButton}>
+          <Text style={styles.exitText}>Keluar</Text>
+        </Pressable>
+      </View>
+
+      <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
+        <View style={styles.intro}>
+          <Eyebrow>Territory Grid · mode tim</Eyebrow>
+          <Text style={styles.title}>Rebut Sawah</Text>
         </View>
 
-        {/* Switch Role Pengujian (Kapten / Anggota) */}
-        <View style={styles.roleToggleContainer}>
-          <Text style={styles.roleToggleLabel}>Mode Simulasi Kamu:</Text>
-          <View style={styles.roleBtnGroup}>
-            <TouchableOpacity
-              style={[styles.roleBtn, mockRole === 'captain' && styles.roleBtnActive]}
-              onPress={() => setMockRole('captain')}
-            >
-              <Ionicons
-                name="ribbon"
-                size={14}
-                color={mockRole === 'captain' ? '#1E1B4B' : '#94A3B8'}
-              />
-              <Text
-                style={[
-                  styles.roleBtnText,
-                  mockRole === 'captain' && styles.roleBtnTextActive,
-                ]}
-              >
-                Kapten Tim
-              </Text>
-            </TouchableOpacity>
-
-            <TouchableOpacity
-              style={[styles.roleBtn, mockRole === 'member' && styles.roleBtnActive]}
-              onPress={() => setMockRole('member')}
-            >
-              <Ionicons
-                name="person"
-                size={14}
-                color={mockRole === 'member' ? '#1E1B4B' : '#94A3B8'}
-              />
-              <Text
-                style={[
-                  styles.roleBtnText,
-                  mockRole === 'member' && styles.roleBtnTextActive,
-                ]}
-              >
-                Anggota Tim
-              </Text>
-            </TouchableOpacity>
+        {/* Tim saya */}
+        <View style={styles.teamRow}>
+          <Petak color={myTeam.color} radius={16} depth={5} style={styles.teamTile}>
+            <Text style={styles.teamTileLetter}>{myTeam.id}</Text>
+          </Petak>
+          <View style={styles.teamBody}>
+            <Text style={styles.teamLabel}>Timmu</Text>
+            <Text style={styles.teamName}>{myTeam.name}</Text>
+            <Text style={styles.teamMeta}>{MOCK_PLAYERS_TEAM_A.length} petani</Text>
           </View>
         </View>
 
-        {/* Kartu Tim Saya */}
-        <View style={[styles.myTeamCard, { borderColor: myTeam.color }]}>
-          <View style={styles.myTeamHeader}>
-            <View style={styles.teamTitleRow}>
-              <View style={[styles.teamDotLarge, { backgroundColor: myTeam.color }]} />
-              <View>
-                <Text style={styles.teamTag}>TIM KAMU</Text>
-                <Text style={[styles.teamMainName, { color: myTeam.color }]}>
-                  {myTeam.name}
+        <View>
+          {MOCK_PLAYERS_TEAM_A.map((p, i) => {
+            const saya = p.id === myId;
+            return (
+              <View key={p.id} style={[styles.member, i < MOCK_PLAYERS_TEAM_A.length - 1 && styles.divider]}>
+                <MaskotAvatar nama={p.name} size={34} />
+                <Text style={[styles.memberName, saya && styles.memberNameMe]} numberOfLines={1}>
+                  {p.name}
+                  {saya ? ' · kamu' : ''}
                 </Text>
+                {p.isCaptain ? <Text style={styles.captain}>Kapten</Text> : null}
               </View>
-            </View>
-            <View style={styles.memberCountBadge}>
-              <Ionicons name="people" size={14} color="#94A3B8" />
-              <Text style={styles.memberCountText}>4 Siswa</Text>
-            </View>
-          </View>
+            );
+          })}
+        </View>
 
-          {/* Daftar Anggota Tim */}
-          <Text style={styles.sectionSubtitle}>Daftar Petani Tim:</Text>
-          <View style={styles.memberList}>
-            {MOCK_PLAYERS_TEAM_A.map((player) => {
-              const isCurrentPlayerCaptain =
-                (mockRole === 'captain' && player.isCaptain) ||
-                (mockRole === 'member' && !player.isCaptain && player.id === 'p-2');
-
-              return (
-                <View key={player.id} style={styles.memberItem}>
-                  <View style={[styles.avatarCircle, { backgroundColor: myTeam.color }]}>
-                    <Text style={styles.avatarText}>{player.initials}</Text>
-                  </View>
-                  <View style={styles.memberInfo}>
-                    <Text style={styles.memberName}>
-                      {player.name}
-                      {player.id === 'p-1' && mockRole === 'captain' ? ' (Kamu)' : ''}
-                      {player.id === 'p-2' && mockRole === 'member' ? ' (Kamu)' : ''}
-                    </Text>
-                    {player.isCaptain ? (
-                      <View style={styles.captainBadge}>
-                        <Ionicons name="ribbon" size={12} color="#FDE047" />
-                        <Text style={styles.captainBadgeText}>Kapten</Text>
-                      </View>
-                    ) : (
-                      <Text style={styles.memberRoleText}>Anggota</Text>
-                    )}
-                  </View>
-                </View>
-              );
-            })}
+        {/* Tim lawan */}
+        <View style={styles.block}>
+          <Text style={styles.blockLabel}>Lawan</Text>
+          <View style={styles.rivals}>
+            {otherTeams.map((t) => (
+              <View key={t.id} style={styles.rival}>
+                <Petak color={t.color} radius={9} depth={3} style={styles.rivalTile}>
+                  <Text style={styles.rivalLetter}>{t.id}</Text>
+                </Petak>
+                <Text style={styles.rivalName}>{t.name.replace(/^Tim /, '')}</Text>
+              </View>
+            ))}
           </View>
         </View>
 
-        {/* Tim Lawan Ringkas */}
-        <Text style={styles.sectionTitle}>🌾 Tim Lawan di Kelas:</Text>
-        <View style={styles.otherTeamsGrid}>
-          {otherTeams.map((team) => (
-            <View key={team.id} style={[styles.otherTeamCard, { borderLeftColor: team.color }]}>
-              <View style={[styles.teamDot, { backgroundColor: team.color }]} />
-              <Text style={styles.otherTeamName}>{team.name}</Text>
+        {/* Aturan */}
+        <View style={styles.block}>
+          <Text style={styles.blockLabel}>Cara main</Text>
+          {ATURAN.map(([judul, isi], i) => (
+            <View key={judul} style={styles.rule}>
+              <Text style={styles.ruleNo}>{i + 1}</Text>
+              <Text style={styles.ruleText}>
+                <Text style={styles.ruleTitle}>{judul}. </Text>
+                {isi}
+              </Text>
             </View>
           ))}
         </View>
 
-        {/* Aturan Main 3 Langkah */}
-        <View style={styles.rulesCard}>
-          <Text style={styles.rulesTitle}>📜 Aturan Cepat Rebut Sawah:</Text>
-          <View style={styles.ruleStep}>
-            <Text style={styles.stepNum}>1.</Text>
-            <Text style={styles.stepText}>
-              <Text style={styles.boldText}>Pilih Petak Tunas (🌱):</Text> Kapten memilih petak kosong yang bersebelahan dengan sawah tim.
-            </Text>
-          </View>
-          <View style={styles.ruleStep}>
-            <Text style={styles.stepNum}>2.</Text>
-            <Text style={styles.stepText}>
-              <Text style={styles.boldText}>Diskusi & Vote:</Text> Semua anggota tim berdiskusi dan voting jawaban terbaik.
-            </Text>
-          </View>
-          <View style={styles.ruleStep}>
-            <Text style={styles.stepNum}>3.</Text>
-            <Text style={styles.stepText}>
-              <Text style={styles.boldText}>Panen Poin:</Text> Jika benar, petak sawah direbut dan poin bertambah. Lumbung bernilai 500!
-            </Text>
+        {/* Simulasi peran (mode mock) */}
+        <View style={styles.block}>
+          <Text style={styles.blockLabel}>Simulasi peran</Text>
+          <View style={styles.segment}>
+            {(['captain', 'member'] as const).map((r) => (
+              <Pressable
+                key={r}
+                onPress={() => setMockRole(r)}
+                style={[styles.segmentBtn, mockRole === r && styles.segmentBtnActive]}
+              >
+                <Text style={[styles.segmentText, mockRole === r && styles.segmentTextActive]}>
+                  {r === 'captain' ? 'Kapten' : 'Anggota'}
+                </Text>
+              </Pressable>
+            ))}
           </View>
         </View>
-
-        {/* Tombol Mulai */}
-        <TouchableOpacity style={styles.startButton} onPress={handleStartGame}>
-          <Text style={styles.startButtonText}>Mulai Musim Tanam 🚜</Text>
-        </TouchableOpacity>
       </ScrollView>
+
+      <View style={styles.footer}>
+        <Pressable
+          style={({ pressed }) => [styles.startButton, pressed && styles.pressed]}
+          onPress={handleStartGame}
+        >
+          <Text style={styles.startButtonText}>Mulai musim tanam</Text>
+        </Pressable>
+      </View>
     </SafeAreaView>
   );
 }
@@ -183,265 +136,200 @@ export default function TerritoryLobbyScreen() {
 const styles = StyleSheet.create({
   safeArea: {
     flex: 1,
-    backgroundColor: '#0B0F26',
-  },
-  scrollContent: {
-    padding: 20,
-    paddingBottom: 40,
+    backgroundColor: Colors.arenaBg,
   },
   header: {
     flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    marginBottom: 16,
+    justifyContent: 'flex-end',
+    paddingHorizontal: Spacing.xl,
+    paddingTop: Spacing.sm,
   },
-  backBtn: {
-    padding: 8,
-  },
-  headerTitleBox: {
-    alignItems: 'center',
-  },
-  headerSubtitle: {
-    color: '#94A3B8',
-    fontSize: 12,
-    fontWeight: '600',
-    textTransform: 'uppercase',
-  },
-  headerTitle: {
-    color: '#F8FAFC',
-    fontSize: 22,
-    fontWeight: '900',
-  },
-  roleToggleContainer: {
-    backgroundColor: '#151B38',
-    borderRadius: 12,
-    padding: 12,
-    marginBottom: 16,
+  exitButton: {
     borderWidth: 1,
-    borderColor: '#28315A',
+    borderColor: Colors.borderStrong,
+    borderRadius: Radius.sm,
+    paddingHorizontal: 12,
+    paddingVertical: 7,
   },
-  roleToggleLabel: {
-    color: '#94A3B8',
-    fontSize: 12,
-    fontWeight: '700',
-    marginBottom: 8,
+  exitText: {
+    fontFamily: Fonts.bodySemi,
+    fontSize: 13,
+    color: Colors.textSecondary,
   },
-  roleBtnGroup: {
-    flexDirection: 'row',
-    gap: 8,
+  content: {
+    paddingHorizontal: Spacing.xl,
+    paddingTop: Spacing.md,
+    paddingBottom: Spacing.xxxl,
+    gap: Spacing.xl,
   },
-  roleBtn: {
-    flex: 1,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    paddingVertical: 8,
-    borderRadius: 8,
-    backgroundColor: '#1E264A',
+  intro: {
     gap: 6,
   },
-  roleBtnActive: {
-    backgroundColor: '#5EEAD4',
+  title: {
+    fontFamily: Fonts.display,
+    fontSize: 38,
+    lineHeight: 40,
+    letterSpacing: -1.2,
+    color: Colors.textPrimary,
   },
-  roleBtnText: {
-    color: '#94A3B8',
-    fontSize: 12,
-    fontWeight: '800',
-  },
-  roleBtnTextActive: {
-    color: '#042F2E',
-  },
-  myTeamCard: {
-    backgroundColor: '#151B38',
-    borderRadius: 16,
-    padding: 16,
-    borderWidth: 2,
-    marginBottom: 20,
-  },
-  myTeamHeader: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    borderBottomWidth: 1,
-    borderBottomColor: '#28315A',
-    paddingBottom: 12,
-    marginBottom: 12,
-  },
-  teamTitleRow: {
+  teamRow: {
     flexDirection: 'row',
     alignItems: 'center',
+    gap: Spacing.lg,
   },
-  teamDotLarge: {
-    width: 16,
-    height: 16,
-    borderRadius: 8,
-    marginRight: 10,
-  },
-  teamTag: {
-    color: '#94A3B8',
-    fontSize: 10,
-    fontWeight: '800',
-    letterSpacing: 1,
-  },
-  teamMainName: {
-    fontSize: 18,
-    fontWeight: '900',
-  },
-  memberCountBadge: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-    backgroundColor: '#1E264A',
-    paddingHorizontal: 8,
-    paddingVertical: 4,
-    borderRadius: 8,
-  },
-  memberCountText: {
-    color: '#94A3B8',
-    fontSize: 12,
-    fontWeight: '700',
-  },
-  sectionSubtitle: {
-    color: '#94A3B8',
-    fontSize: 12,
-    fontWeight: '700',
-    marginBottom: 10,
-  },
-  memberList: {
-    gap: 8,
-  },
-  memberItem: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: '#1E264A',
-    padding: 8,
-    borderRadius: 10,
-  },
-  avatarCircle: {
-    width: 32,
-    height: 32,
-    borderRadius: 16,
+  teamTile: {
+    width: 72,
+    height: 76,
     alignItems: 'center',
     justifyContent: 'center',
-    marginRight: 10,
   },
-  avatarText: {
-    color: '#FFFFFF',
-    fontSize: 12,
-    fontWeight: '900',
+  teamTileLetter: {
+    fontFamily: Fonts.display,
+    fontSize: 38,
+    color: Palette.ink,
   },
-  memberInfo: {
+  teamBody: {
     flex: 1,
+  },
+  teamLabel: {
+    fontFamily: Fonts.bodyBold,
+    fontSize: 11,
+    letterSpacing: 1.4,
+    textTransform: 'uppercase',
+    color: Colors.textMuted,
+  },
+  teamName: {
+    fontFamily: Fonts.display,
+    fontSize: 26,
+    letterSpacing: -0.6,
+    color: Colors.textPrimary,
+  },
+  teamMeta: {
+    fontFamily: Fonts.body,
+    fontSize: 13,
+    color: Colors.textSecondary,
+  },
+  member: {
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'space-between',
+    gap: Spacing.md,
+    paddingVertical: 10,
+  },
+  divider: {
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderBottomColor: Colors.borderStrong,
   },
   memberName: {
-    color: '#F8FAFC',
-    fontSize: 13,
-    fontWeight: '700',
+    flex: 1,
+    fontFamily: Fonts.bodySemi,
+    fontSize: 15,
+    color: Colors.textPrimary,
   },
-  captainBadge: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: 'rgba(234, 179, 8, 0.2)',
-    paddingHorizontal: 6,
-    paddingVertical: 2,
-    borderRadius: 6,
-    gap: 4,
+  memberNameMe: {
+    color: Colors.primary,
   },
-  captainBadgeText: {
-    color: '#FDE047',
-    fontSize: 10,
-    fontWeight: '800',
-  },
-  memberRoleText: {
-    color: '#64748B',
+  captain: {
+    fontFamily: Fonts.bodyBold,
     fontSize: 11,
-    fontWeight: '600',
+    color: Palette.tileBarn,
   },
-  sectionTitle: {
-    color: '#94A3B8',
-    fontSize: 13,
-    fontWeight: '800',
-    marginBottom: 10,
-    textTransform: 'uppercase',
+  block: {
+    gap: Spacing.md,
   },
-  otherTeamsGrid: {
+  blockLabel: {
+    fontFamily: Fonts.display,
+    fontSize: 20,
+    letterSpacing: -0.4,
+    color: Colors.textPrimary,
+  },
+  rivals: {
     flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: 8,
-    marginBottom: 20,
+    gap: Spacing.lg,
   },
-  otherTeamCard: {
-    flex: 1,
-    minWidth: '45%',
+  rival: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: '#151B38',
-    padding: 10,
-    borderRadius: 10,
-    borderLeftWidth: 4,
     gap: 8,
   },
-  teamDot: {
-    width: 8,
-    height: 8,
-    borderRadius: 4,
+  rivalTile: {
+    width: 28,
+    height: 30,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
-  otherTeamName: {
-    color: '#E2E8F0',
-    fontSize: 12,
-    fontWeight: '700',
+  rivalLetter: {
+    fontFamily: Fonts.display,
+    fontSize: 14,
+    color: Palette.ink,
   },
-  rulesCard: {
-    backgroundColor: '#151B38',
-    borderRadius: 14,
-    padding: 14,
-    borderWidth: 1,
-    borderColor: '#28315A',
-    marginBottom: 24,
+  rivalName: {
+    fontFamily: Fonts.bodySemi,
+    fontSize: 14,
+    color: Colors.textSecondary,
   },
-  rulesTitle: {
-    color: '#FDE047',
-    fontSize: 13,
-    fontWeight: '800',
-    marginBottom: 10,
-  },
-  ruleStep: {
+  rule: {
     flexDirection: 'row',
-    marginBottom: 6,
+    gap: Spacing.md,
   },
-  stepNum: {
-    color: '#5EEAD4',
-    fontSize: 12,
-    fontWeight: '900',
-    width: 20,
+  ruleNo: {
+    width: 18,
+    fontFamily: Fonts.display,
+    fontSize: 18,
+    color: Colors.primary,
   },
-  stepText: {
-    color: '#94A3B8',
-    fontSize: 12,
+  ruleText: {
     flex: 1,
-    lineHeight: 18,
+    fontFamily: Fonts.body,
+    fontSize: 14,
+    lineHeight: 20,
+    color: Colors.textSecondary,
   },
-  boldText: {
-    color: '#F8FAFC',
-    fontWeight: '800',
+  ruleTitle: {
+    fontFamily: Fonts.bodyBold,
+    color: Colors.textPrimary,
+  },
+  segment: {
+    flexDirection: 'row',
+    alignSelf: 'flex-start',
+    backgroundColor: Colors.surface,
+    borderRadius: Radius.sm,
+    padding: 3,
+  },
+  segmentBtn: {
+    paddingHorizontal: 14,
+    paddingVertical: 7,
+    borderRadius: 9,
+  },
+  segmentBtnActive: {
+    backgroundColor: Colors.surfaceMuted,
+  },
+  segmentText: {
+    fontFamily: Fonts.bodySemi,
+    fontSize: 13,
+    color: Colors.textMuted,
+  },
+  segmentTextActive: {
+    color: Colors.textPrimary,
+  },
+  footer: {
+    paddingHorizontal: Spacing.xl,
+    paddingBottom: Spacing.lg,
+    paddingTop: Spacing.sm,
   },
   startButton: {
-    backgroundColor: '#10B981',
-    paddingVertical: 14,
-    borderRadius: 14,
+    backgroundColor: Colors.primary,
+    borderRadius: Radius.lg,
+    paddingVertical: 16,
     alignItems: 'center',
-    shadowColor: '#10B981',
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.3,
-    shadowRadius: 8,
-    elevation: 4,
+    borderBottomWidth: 4,
+    borderBottomColor: 'rgba(0,0,0,0.18)',
+  },
+  pressed: {
+    transform: [{ translateY: 2 }],
   },
   startButtonText: {
-    color: '#FFFFFF',
+    fontFamily: Fonts.bodyExtra,
     fontSize: 16,
-    fontWeight: '900',
+    color: Colors.onPrimary,
   },
 });

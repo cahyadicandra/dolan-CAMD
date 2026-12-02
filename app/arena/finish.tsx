@@ -1,35 +1,32 @@
-import React from 'react';
-import {
-  Pressable,
-  ScrollView,
-  StyleSheet,
-  Text,
-  View,
-} from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
-import { Ionicons } from '@expo/vector-icons';
-import { Colors, Radius, Spacing } from '../../src/constants/theme';
+import React from 'react';
+import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
+import { MaskotAvatar } from '../../src/components/ui/MaskotAvatar';
+import { Petak } from '../../src/components/ui/Petak';
+import { Eyebrow } from '../../src/components/ui/Typo';
+import { Colors, Fonts, Palette, Radius, Spacing } from '../../src/constants/theme';
 import { useArena } from '../../src/context/ArenaContext';
+import type { Player } from '../../src/types/speed';
+
+const TINGGI = [116, 88, 66];
+const WARNA = [Palette.tileB, Palette.tileA, Palette.tileC];
 
 export default function ArenaFinishScreen() {
   const router = useRouter();
-  const { finishedSummary, leaveRoom } = useArena();
+  const { finishedSummary, room, leaveRoom } = useArena();
 
-  const podium = finishedSummary?.podium || [];
-  const summary = finishedSummary?.summary || {
-    correctCount: 8,
-    totalQuestions: 10,
-    accuracyPercent: 80,
-    averageTimeSeconds: 4,
-    totalPoints: 960,
-    rank: 2,
-  };
+  const podium = finishedSummary?.podium ?? [];
+  const summary = finishedSummary?.summary;
+  const me = finishedSummary?.me;
 
-  const champ1 = podium[0];
-  const champ2 = podium[1];
-  const champ3 = podium[2];
+  // urutan tampilan: 2 · 1 · 3
+  const urutan: { p: Player; rank: number }[] = [
+    podium[1] && { p: podium[1], rank: 2 },
+    podium[0] && { p: podium[0], rank: 1 },
+    podium[2] && { p: podium[2], rank: 3 },
+  ].filter(Boolean) as { p: Player; rank: number }[];
 
   const handleFinish = () => {
     leaveRoom();
@@ -39,104 +36,72 @@ export default function ArenaFinishScreen() {
   return (
     <SafeAreaView style={styles.safeArea}>
       <StatusBar style="light" />
-      <ScrollView contentContainerStyle={styles.container}>
-        {/* Header Selesai */}
+      <ScrollView contentContainerStyle={styles.container} showsVerticalScrollIndicator={false}>
         <View style={styles.header}>
-          <Text style={styles.trophyEmoji}>🏆</Text>
-          <Text style={styles.title}>Permainan Selesai!</Text>
-          <Text style={styles.subtitle}>
-            Kerja keras yang luar biasa! Berikut hasil akhir pertandingan kelasmu:
-          </Text>
+          <Eyebrow>Sesi selesai{room?.chapter ? ` · ${room.chapter}` : ''}</Eyebrow>
+          <Text style={styles.title}>Juara kelas</Text>
         </View>
 
-        {/* Podium 3 Besar */}
-        <View style={styles.podiumContainer}>
-          {/* Juara 2 */}
-          <View style={styles.podiumCol}>
-            {champ2 && (
-              <>
-                <View style={[styles.avatarCircle, { backgroundColor: champ2.avatarColor || '#3B82F6' }]}>
-                  <Text style={styles.avatarInitial}>{champ2.nickname[0]}</Text>
-                </View>
-                <Text numberOfLines={1} style={styles.podiumName}>{champ2.nickname}</Text>
-                <Text style={styles.podiumPoints}>{champ2.points} pts</Text>
-              </>
-            )}
-            <View style={[styles.podiumBlock, styles.podiumBlock2]}>
-              <Text style={styles.podiumRankText}>2</Text>
-            </View>
-          </View>
-
-          {/* Juara 1 (Paling Tinggi) */}
-          <View style={styles.podiumCol}>
-            {champ1 && (
-              <>
-                <Ionicons name="sparkles" size={20} color="#F59E0B" />
-                <View style={[styles.avatarCircle, styles.avatarGold, { backgroundColor: champ1.avatarColor || '#F59E0B' }]}>
-                  <Text style={styles.avatarInitial}>{champ1.nickname[0]}</Text>
-                </View>
-                <Text numberOfLines={1} style={[styles.podiumName, styles.goldText]}>{champ1.nickname}</Text>
-                <Text style={styles.podiumPoints}>{champ1.points} pts</Text>
-              </>
-            )}
-            <View style={[styles.podiumBlock, styles.podiumBlock1]}>
-              <Ionicons name="trophy" size={24} color="#FFFFFF" />
-              <Text style={styles.podiumRankText}>1</Text>
-            </View>
-          </View>
-
-          {/* Juara 3 */}
-          <View style={styles.podiumCol}>
-            {champ3 && (
-              <>
-                <View style={[styles.avatarCircle, { backgroundColor: champ3.avatarColor || '#10B981' }]}>
-                  <Text style={styles.avatarInitial}>{champ3.nickname[0]}</Text>
-                </View>
-                <Text numberOfLines={1} style={styles.podiumName}>{champ3.nickname}</Text>
-                <Text style={styles.podiumPoints}>{champ3.points} pts</Text>
-              </>
-            )}
-            <View style={[styles.podiumBlock, styles.podiumBlock3]}>
-              <Text style={styles.podiumRankText}>3</Text>
-            </View>
-          </View>
+        <View style={styles.podiumRow}>
+          {urutan.map(({ p, rank }) => {
+            const saya = p.id === me?.id;
+            return (
+              <View key={p.id} style={styles.podiumCol}>
+                {saya ? <Text style={styles.youTag}>Kamu</Text> : null}
+                <MaskotAvatar maskot={p.maskot} nama={p.nickname} size={rank === 1 ? 56 : 46} />
+                <Text numberOfLines={1} style={styles.podiumName}>
+                  {p.nickname.split(' ')[0]}
+                </Text>
+                <Text style={styles.podiumPoints}>{p.points}</Text>
+                <Petak
+                  color={WARNA[rank - 1]}
+                  radius={14}
+                  depth={6}
+                  style={[styles.podiumBlock, { height: TINGGI[rank - 1] }]}
+                >
+                  <Text style={styles.podiumRank}>{rank}</Text>
+                </Petak>
+              </View>
+            );
+          })}
         </View>
 
-        {/* Ringkasan Pribadi Siswa */}
-        <View style={styles.summaryCard}>
-          <Text style={styles.summaryTitle}>Ringkasan Performamu</Text>
-
-          <View style={styles.summaryGrid}>
-            <View style={styles.summaryStatItem}>
-              <Text style={styles.statLabel}>Peringkat Akhir</Text>
-              <Text style={[styles.statValue, styles.highlightValue]}>#{summary.rank}</Text>
+        {summary ? (
+          <View style={styles.mine}>
+            <Text style={styles.mineLabel}>Hasilmu</Text>
+            <View style={styles.mineRow}>
+              <View style={styles.mineItem}>
+                <Text style={[styles.mineValue, { color: Colors.primary }]}>
+                  {summary.rank > 0 ? `#${summary.rank}` : '–'}
+                </Text>
+                <Text style={styles.mineCaption}>peringkat akhir</Text>
+              </View>
+              <View style={styles.mineItem}>
+                <Text style={styles.mineValue}>{summary.totalPoints}</Text>
+                <Text style={styles.mineCaption}>total poin</Text>
+              </View>
             </View>
-
-            <View style={styles.summaryStatItem}>
-              <Text style={styles.statLabel}>Total Poin</Text>
-              <Text style={[styles.statValue, styles.highlightValue]}>{summary.totalPoints}</Text>
-            </View>
-
-            <View style={styles.summaryStatItem}>
-              <Text style={styles.statLabel}>Jawaban Benar</Text>
-              <Text style={styles.statValue}>
-                {summary.correctCount} / {summary.totalQuestions}
-              </Text>
-            </View>
-
-            <View style={styles.summaryStatItem}>
-              <Text style={styles.statLabel}>Akurasi</Text>
-              <Text style={styles.statValue}>{summary.accuracyPercent}%</Text>
+            <View style={styles.mineRow}>
+              <View style={styles.mineItem}>
+                <Text style={styles.mineValue}>
+                  {summary.correctCount}
+                  <Text style={styles.mineValueMuted}>/{summary.totalQuestions}</Text>
+                </Text>
+                <Text style={styles.mineCaption}>jawaban benar</Text>
+              </View>
+              <View style={styles.mineItem}>
+                <Text style={styles.mineValue}>{summary.accuracyPercent}%</Text>
+                <Text style={styles.mineCaption}>akurasi</Text>
+              </View>
             </View>
           </View>
-        </View>
+        ) : null}
 
-        {/* Tombol Selesai & Kembali ke Beranda */}
         <Pressable
           style={({ pressed }) => [styles.finishButton, pressed && styles.finishButtonPressed]}
           onPress={handleFinish}
         >
-          <Text style={styles.finishButtonText}>Kembali ke Beranda</Text>
+          <Text style={styles.finishButtonText}>Kembali ke beranda</Text>
         </Pressable>
       </ScrollView>
     </SafeAreaView>
@@ -151,146 +116,108 @@ const styles = StyleSheet.create({
   container: {
     paddingHorizontal: Spacing.xl,
     paddingTop: Spacing.xl,
-    paddingBottom: Spacing.xxl,
-    gap: Spacing.xl,
+    paddingBottom: Spacing.xxxl,
+    gap: Spacing.xxl,
   },
   header: {
-    alignItems: 'center',
     gap: 6,
   },
-  trophyEmoji: {
-    fontSize: 44,
-  },
   title: {
-    color: Colors.arenaTextPrimary,
-    fontSize: 26,
-    fontWeight: '900',
+    fontFamily: Fonts.display,
+    fontSize: 38,
+    lineHeight: 40,
+    letterSpacing: -1.2,
+    color: Colors.textPrimary,
   },
-  subtitle: {
-    color: Colors.arenaTextSecondary,
-    fontSize: 13,
-    textAlign: 'center',
-    lineHeight: 18,
-  },
-  podiumContainer: {
+  podiumRow: {
     flexDirection: 'row',
     alignItems: 'flex-end',
-    justifyContent: 'center',
     gap: Spacing.sm,
-    paddingTop: Spacing.lg,
   },
   podiumCol: {
     flex: 1,
     alignItems: 'center',
-    gap: 4,
   },
-  avatarCircle: {
-    width: 48,
-    height: 48,
-    borderRadius: 24,
-    justifyContent: 'center',
-    alignItems: 'center',
-  },
-  avatarGold: {
-    borderWidth: 2,
-    borderColor: '#F59E0B',
-  },
-  avatarInitial: {
-    color: '#FFFFFF',
-    fontSize: 18,
-    fontWeight: '800',
+  youTag: {
+    fontFamily: Fonts.bodyBold,
+    fontSize: 10,
+    letterSpacing: 1.4,
+    textTransform: 'uppercase',
+    color: Colors.primary,
+    marginBottom: 6,
   },
   podiumName: {
-    color: Colors.arenaTextPrimary,
-    fontSize: 12,
-    fontWeight: '700',
-    maxWidth: 80,
-  },
-  goldText: {
-    color: '#FDBA74',
-    fontWeight: '900',
+    marginTop: 8,
+    fontFamily: Fonts.bodyBold,
+    fontSize: 14,
+    color: Colors.textPrimary,
   },
   podiumPoints: {
-    color: Colors.arenaTextSecondary,
-    fontSize: 11,
-    fontWeight: '600',
-    marginBottom: 4,
+    fontFamily: Fonts.bodySemi,
+    fontSize: 12,
+    color: Colors.textSecondary,
+    marginBottom: 10,
   },
   podiumBlock: {
-    width: '100%',
-    borderRadius: Radius.lg,
-    justifyContent: 'center',
+    alignSelf: 'stretch',
     alignItems: 'center',
-    gap: 2,
+    paddingTop: 10,
+    borderBottomLeftRadius: 0,
+    borderBottomRightRadius: 0,
   },
-  podiumBlock1: {
-    height: 120,
-    backgroundColor: '#F59E0B',
+  podiumRank: {
+    fontFamily: Fonts.display,
+    fontSize: 36,
+    color: Palette.ink,
   },
-  podiumBlock2: {
-    height: 85,
-    backgroundColor: '#64748B',
-  },
-  podiumBlock3: {
-    height: 65,
-    backgroundColor: '#94A3B8',
-  },
-  podiumRankText: {
-    color: '#FFFFFF',
-    fontSize: 22,
-    fontWeight: '900',
-  },
-  summaryCard: {
-    backgroundColor: Colors.arenaSurface,
-    borderWidth: 1,
-    borderColor: Colors.arenaBorder,
-    borderRadius: Radius.xl,
-    padding: Spacing.xl,
+  mine: {
     gap: Spacing.lg,
+    paddingTop: Spacing.lg,
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderTopColor: Colors.borderStrong,
   },
-  summaryTitle: {
-    color: Colors.arenaTextPrimary,
-    fontSize: 15,
-    fontWeight: '800',
-    textAlign: 'center',
+  mineLabel: {
+    fontFamily: Fonts.display,
+    fontSize: 22,
+    letterSpacing: -0.4,
+    color: Colors.textPrimary,
   },
-  summaryGrid: {
+  mineRow: {
     flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: Spacing.md,
   },
-  summaryStatItem: {
-    width: '47%',
-    backgroundColor: 'rgba(255, 255, 255, 0.03)',
-    borderRadius: Radius.lg,
-    padding: Spacing.md,
-    gap: 4,
+  mineItem: {
+    flex: 1,
   },
-  statLabel: {
-    color: Colors.arenaTextSecondary,
-    fontSize: 11,
-    fontWeight: '600',
+  mineValue: {
+    fontFamily: Fonts.display,
+    fontSize: 32,
+    letterSpacing: -0.8,
+    color: Colors.textPrimary,
   },
-  statValue: {
-    color: Colors.arenaTextPrimary,
-    fontSize: 20,
-    fontWeight: '900',
+  mineValueMuted: {
+    fontFamily: Fonts.displaySemi,
+    fontSize: 18,
+    color: Colors.textMuted,
   },
-  highlightValue: {
-    color: '#FDBA74',
+  mineCaption: {
+    fontFamily: Fonts.bodyMedium,
+    fontSize: 12,
+    color: Colors.textSecondary,
   },
   finishButton: {
-    backgroundColor: Colors.orange,
+    backgroundColor: Colors.primary,
     borderRadius: Radius.lg,
     paddingVertical: 16,
     alignItems: 'center',
+    borderBottomWidth: 4,
+    borderBottomColor: 'rgba(0,0,0,0.18)',
   },
   finishButtonPressed: {
-    backgroundColor: Colors.orangePressed,
+    transform: [{ translateY: 2 }],
   },
   finishButtonText: {
-    color: '#FFFFFF',
+    fontFamily: Fonts.bodyExtra,
     fontSize: 16,
-    fontWeight: '800',
+    color: Colors.onPrimary,
   },
 });

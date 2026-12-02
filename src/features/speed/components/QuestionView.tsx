@@ -1,7 +1,7 @@
 import React from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, Text, View } from 'react-native';
 import { AnswerOptionCard } from '../../../components/ui/AnswerOptionCard';
-import { Colors, Radius, Spacing } from '../../../constants/theme';
+import { Colors, Radius, Spacing, Fonts } from '../../../constants/theme';
 import { AnswerKey, AnswerOption } from '../../../types/speed';
 
 export type QuestionViewProps = {
@@ -14,6 +14,11 @@ export type QuestionViewProps = {
   mode?: 'live' | 'offline' | 'team';
   theme?: 'arena' | 'light';
   selectedKey?: AnswerKey | null;
+  /** untuk soal pilihan_ganda_kompleks (boleh lebih dari satu) */
+  selectedKeys?: AnswerKey[];
+  multi?: boolean;
+  /** keterangan tipe soal, mis. 'Pilih semua jawaban yang benar' */
+  typeHint?: string;
   revealKey?: AnswerKey | null;
   disabled?: boolean;
   secondsLeft?: number;
@@ -27,6 +32,9 @@ export function QuestionView({
   mode = 'live',
   theme = 'arena',
   selectedKey,
+  selectedKeys,
+  multi = false,
+  typeHint,
   revealKey,
   disabled = false,
   secondsLeft,
@@ -36,14 +44,19 @@ export function QuestionView({
 }: QuestionViewProps) {
   const isLight = theme === 'light';
 
-  const [optA, optB, optC, optD] = question.options || [];
+  const options = question.options || [];
+  // 2 opsi per baris: benar/salah = 1 baris, A–D = 2 baris
+  const rows: AnswerOption[][] = [];
+  for (let i = 0; i < options.length; i += 2) rows.push(options.slice(i, i + 2));
+  const hasSelection = multi ? (selectedKeys?.length ?? 0) > 0 : selectedKey != null;
 
   const renderOption = (opt?: AnswerOption) => {
     if (!opt) return <View style={styles.optionPlaceholder} />;
 
-    const isSelected = selectedKey === opt.key;
+    const isSelected = multi ? !!selectedKeys?.includes(opt.key) : selectedKey === opt.key;
     const isReveal = revealKey === opt.key;
-    const isDimmed = (selectedKey != null && !isSelected) || (revealKey != null && !isReveal);
+    const isDimmed =
+      (!multi && hasSelection && !isSelected) || (revealKey != null && !isReveal);
     const voteCount = votes ? votes[opt.key] ?? 0 : null;
 
     return (
@@ -51,13 +64,13 @@ export function QuestionView({
         key={opt.key}
         style={[
           styles.optionWrapper,
-          isSelected && styles.optionSelected,
           isDimmed && styles.optionDimmed,
         ]}
       >
         <AnswerOptionCard
           option={opt}
-          disabled={disabled || selectedKey != null}
+          disabled={disabled || (!multi && selectedKey != null)}
+          selected={isSelected}
           onSelect={onSelect}
         />
         {voteCount !== null && voteCount > 0 && (
@@ -76,7 +89,7 @@ export function QuestionView({
         <View
           style={[
             styles.progressTrack,
-            { backgroundColor: isLight ? '#E2E8F0' : Colors.arenaSurfaceElevated },
+            { backgroundColor: isLight ? '#E4E1F5' : Colors.arenaSurfaceElevated },
           ]}
         >
           <View
@@ -84,7 +97,7 @@ export function QuestionView({
               styles.progressFill,
               {
                 width: `${Math.max(4, Math.min(100, progress * 100))}%`,
-                backgroundColor: secondsLeft != null && secondsLeft <= 5 ? '#EF4444' : Colors.orange,
+                backgroundColor: secondsLeft != null && secondsLeft <= 5 ? '#EF6B7B' : Colors.orange,
               },
             ]}
           />
@@ -101,11 +114,16 @@ export function QuestionView({
         <Text
           style={[
             styles.questionText,
-            { color: isLight ? '#0F172A' : Colors.arenaTextPrimary },
+            { color: isLight ? '#120F2B' : Colors.arenaTextPrimary },
           ]}
         >
           {question.question}
         </Text>
+        {typeHint ? (
+          <View style={styles.typeChip}>
+            <Text style={styles.typeChipText}>{typeHint}</Text>
+          </View>
+        ) : null}
         {secondsLeft !== undefined && (
           <Text
             style={[
@@ -113,28 +131,26 @@ export function QuestionView({
               {
                 color:
                   secondsLeft <= 5
-                    ? '#EF4444'
+                    ? '#EF6B7B'
                     : isLight
-                    ? '#64748B'
+                    ? '#7D79A0'
                     : Colors.arenaTextSecondary,
               },
             ]}
           >
-            {mode === 'live' ? 'Lihat juga di smartboard · ' : ''}sisa {secondsLeft} detik
+            {secondsLeft} detik{mode === 'live' ? ' · soal juga tampil di smartboard' : ''}
           </Text>
         )}
       </View>
 
       {/* Grid 2x2 Pilihan Jawaban */}
       <View style={styles.optionsGrid}>
-        <View style={styles.optionRow}>
-          {renderOption(optA)}
-          {renderOption(optB)}
-        </View>
-        <View style={styles.optionRow}>
-          {renderOption(optC)}
-          {renderOption(optD)}
-        </View>
+        {rows.map((row, i) => (
+          <View key={i} style={[styles.optionRow, rows.length === 1 && styles.optionRowSingle]}>
+            {renderOption(row[0])}
+            {renderOption(row[1])}
+          </View>
+        ))}
       </View>
     </View>
   );
@@ -146,7 +162,7 @@ const styles = StyleSheet.create({
     gap: Spacing.lg,
   },
   progressTrack: {
-    height: 6,
+    height: 4,
     borderRadius: Radius.pill,
     overflow: 'hidden',
   },
@@ -155,27 +171,24 @@ const styles = StyleSheet.create({
     borderRadius: Radius.pill,
   },
   questionCard: {
-    borderWidth: 1,
-    borderRadius: Radius.xl,
-    padding: Spacing.xl,
     gap: Spacing.sm,
+    paddingVertical: Spacing.sm,
   },
   questionCardDark: {
-    backgroundColor: Colors.arenaSurface,
-    borderColor: Colors.arenaBorder,
+    backgroundColor: 'transparent',
   },
   questionCardLight: {
-    backgroundColor: '#FFFFFF',
-    borderColor: '#E2E8F0',
+    backgroundColor: 'transparent',
   },
   questionText: {
-    fontSize: 20,
-    fontWeight: '800',
-    lineHeight: 28,
+    fontFamily: Fonts.display,
+    fontSize: 24,
+    lineHeight: 29,
+    letterSpacing: -0.5,
   },
   timerHint: {
-    fontSize: 13,
-    fontWeight: '600',
+    fontFamily: Fonts.bodySemi,
+    fontSize: 12,
   },
   optionsGrid: {
     flex: 1,
@@ -190,10 +203,26 @@ const styles = StyleSheet.create({
   optionWrapper: {
     flex: 1,
     position: 'relative',
-    borderRadius: Radius.xl,
   },
   optionPlaceholder: {
     flex: 1,
+  },
+  optionRowSingle: {
+    flex: 0,
+    minHeight: 200,
+  },
+  typeChip: {
+    alignSelf: 'flex-start',
+    borderWidth: 1,
+    borderColor: Colors.primary,
+    borderRadius: Radius.pill,
+    paddingHorizontal: 10,
+    paddingVertical: 3,
+  },
+  typeChipText: {
+    fontFamily: Fonts.bodyBold,
+    fontSize: 11,
+    color: Colors.primary,
   },
   optionSelected: {
     transform: [{ scale: 1.02 }],
@@ -201,7 +230,7 @@ const styles = StyleSheet.create({
     borderColor: '#FFFFFF',
   },
   optionDimmed: {
-    opacity: 0.35,
+    opacity: 0.3,
   },
   voteBadge: {
     position: 'absolute',
@@ -213,8 +242,8 @@ const styles = StyleSheet.create({
     borderRadius: Radius.pill,
   },
   voteBadgeText: {
+    fontFamily: Fonts.bodyBold,
     color: '#FFFFFF',
     fontSize: 11,
-    fontWeight: '700',
   },
 });

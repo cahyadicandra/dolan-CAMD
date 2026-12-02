@@ -1,10 +1,12 @@
-import { Ionicons } from '@expo/vector-icons';
+import { kunciSebagaiArray } from '../../../src/utils/soal';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import React, { useEffect, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { Colors, Radius, Shadows, Spacing } from '../../../src/constants/theme';
+import { Petak } from '../../../src/components/ui/Petak';
+import { Eyebrow } from '../../../src/components/ui/Typo';
+import { Colors, Fonts, Palette, Radius, Spacing } from '../../../src/constants/theme';
 import {
   getModuleProgress,
   type PracticeResultSummary,
@@ -44,47 +46,53 @@ export default function PracticeResultScreen() {
 
   return (
     <SafeAreaView style={styles.safeArea} edges={['top', 'bottom']}>
-      <StatusBar style="dark" />
+      <StatusBar style="light" />
       <ScrollView
         contentContainerStyle={styles.content}
         showsVerticalScrollIndicator={false}
       >
-        <View style={styles.summaryCard}>
-          <View style={styles.trophyCircle}>
-            <Ionicons name="trophy" size={34} color={Colors.warning} />
-          </View>
-          <Text style={styles.headline}>Latihan Selesai!</Text>
-          <Text style={styles.scoreText}>{result.score} poin</Text>
+        <View style={styles.header}>
+          <Eyebrow>Latihan selesai</Eyebrow>
+          <Text style={styles.headline}>
+            {result.accuracyPercent >= 80 ? 'Mantap.' : result.accuracyPercent >= 50 ? 'Lumayan.' : 'Ayo ulangi.'}
+          </Text>
+        </View>
 
-          <View style={styles.metricsRow}>
-            <View style={styles.metricBox}>
-              <Text style={styles.metricValue}>{result.accuracyPercent}%</Text>
-              <Text style={styles.metricLabel}>Akurasi</Text>
-            </View>
-            <View style={styles.metricBox}>
-              <Text style={styles.metricValue}>
-                {result.correctCount}/{result.totalCount}
-              </Text>
-              <Text style={styles.metricLabel}>Benar</Text>
-            </View>
-            <View style={styles.metricBox}>
-              <Text style={styles.metricValue}>{result.avgTimeSeconds} dtk</Text>
-              <Text style={styles.metricLabel}>Rata-rata</Text>
-            </View>
+        <Petak color={Palette.tileB} radius={22} depth={6} style={styles.scoreTile}>
+          <Text style={styles.scoreLabel}>Skor</Text>
+          <Text style={styles.scoreText}>{result.score}</Text>
+        </Petak>
+
+        <View style={styles.metricsRow}>
+          <View style={styles.metricBox}>
+            <Text style={styles.metricValue}>{result.accuracyPercent}%</Text>
+            <Text style={styles.metricLabel}>akurasi</Text>
+          </View>
+          <View style={styles.metricDivider} />
+          <View style={styles.metricBox}>
+            <Text style={styles.metricValue}>
+              {result.correctCount}/{result.totalCount}
+            </Text>
+            <Text style={styles.metricLabel}>benar</Text>
+          </View>
+          <View style={styles.metricDivider} />
+          <View style={styles.metricBox}>
+            <Text style={styles.metricValue}>{result.avgTimeSeconds}s</Text>
+            <Text style={styles.metricLabel}>rata-rata</Text>
           </View>
         </View>
 
         {result.wrongQuestions.length > 0 ? (
           <View style={styles.wrongSection}>
             <Text style={styles.sectionTitle}>
-              Perlu dipelajari ({result.wrongQuestions.length} soal)
+              Perlu dipelajari lagi
             </Text>
             {result.wrongQuestions.map((q) => (
               <View key={q.id} style={styles.wrongCard}>
                 <Text style={styles.wrongQuestion}>{q.question}</Text>
                 <Text style={styles.correctAnswer}>
                   Jawaban benar: {q.correctKey} ·{' '}
-                  {q.options.find((o) => o.key === q.correctKey)?.label}
+                  {q.options.filter((o) => kunciSebagaiArray(q.correctKey).includes(o.key)).map((o) => o.label).join(', ')}
                 </Text>
                 <Text style={styles.explanation}>{q.explanation}</Text>
               </View>
@@ -92,13 +100,8 @@ export default function PracticeResultScreen() {
           </View>
         ) : (
           <View style={styles.perfectCard}>
-            <Ionicons
-              name="checkmark-circle"
-              size={28}
-              color={Colors.success}
-            />
             <Text style={styles.perfectText}>
-              Sempurna! Semua soal dijawab dengan benar.
+              Semua soal dijawab benar.
             </Text>
           </View>
         )}
@@ -149,145 +152,145 @@ const styles = StyleSheet.create({
     gap: Spacing.md,
   },
   emptyText: {
+    fontFamily: Fonts.body,
     fontSize: 15,
     color: Colors.textSecondary,
   },
   content: {
-    padding: Spacing.lg,
-    gap: Spacing.lg,
-    paddingBottom: Spacing.xxxl,
-  },
-  summaryCard: {
-    backgroundColor: Colors.surface,
-    borderRadius: Radius.xl,
-    padding: Spacing.xl,
-    alignItems: 'center',
-    gap: Spacing.sm,
-    ...Shadows.card,
-  },
-  trophyCircle: {
-    width: 64,
-    height: 64,
-    borderRadius: Radius.pill,
-    backgroundColor: Colors.warningLight,
-    justifyContent: 'center',
-    alignItems: 'center',
-    marginBottom: Spacing.xs,
+    paddingHorizontal: Spacing.xl,
+    paddingTop: Spacing.xl,
+    paddingBottom: Spacing.xxl,
+    gap: Spacing.xl,
   },
   headline: {
-    fontSize: 20,
-    fontWeight: '800',
+    fontFamily: Fonts.display,
+    fontSize: 38,
+    lineHeight: 40,
+    letterSpacing: -1.2,
     color: Colors.textPrimary,
   },
   scoreText: {
-    fontSize: 28,
-    fontWeight: '900',
-    color: Colors.primary,
-    marginBottom: Spacing.sm,
+    fontFamily: Fonts.display,
+    fontSize: 64,
+    lineHeight: 66,
+    letterSpacing: -2,
+    color: Palette.ink,
   },
   metricsRow: {
     flexDirection: 'row',
-    width: '100%',
-    gap: Spacing.sm,
+    paddingVertical: Spacing.lg,
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderColor: Colors.borderStrong,
   },
   metricBox: {
     flex: 1,
-    backgroundColor: Colors.surfaceMuted,
-    borderRadius: Radius.md,
-    paddingVertical: Spacing.md,
-    alignItems: 'center',
   },
   metricValue: {
-    fontSize: 16,
-    fontWeight: '800',
+    fontFamily: Fonts.display,
+    fontSize: 26,
+    letterSpacing: -0.6,
     color: Colors.textPrimary,
   },
   metricLabel: {
+    fontFamily: Fonts.bodyMedium,
     fontSize: 12,
     color: Colors.textSecondary,
-    marginTop: 2,
   },
   wrongSection: {
     gap: Spacing.md,
   },
   sectionTitle: {
-    fontSize: 16,
-    fontWeight: '800',
+    fontFamily: Fonts.display,
+    fontSize: 22,
+    letterSpacing: -0.4,
     color: Colors.textPrimary,
   },
   wrongCard: {
-    backgroundColor: Colors.surface,
-    borderRadius: Radius.lg,
-    padding: Spacing.lg,
     gap: 6,
-    borderLeftWidth: 4,
-    borderLeftColor: Colors.danger,
-    ...Shadows.card,
+    paddingVertical: Spacing.md,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderBottomColor: Colors.borderStrong,
   },
   wrongQuestion: {
-    fontSize: 14,
-    fontWeight: '700',
+    fontFamily: Fonts.bodyBold,
+    fontSize: 15,
+    lineHeight: 21,
     color: Colors.textPrimary,
   },
   correctAnswer: {
+    fontFamily: Fonts.bodySemi,
     fontSize: 13,
-    fontWeight: '700',
     color: Colors.success,
   },
   explanation: {
+    fontFamily: Fonts.body,
     fontSize: 13,
-    color: Colors.textSecondary,
     lineHeight: 19,
+    color: Colors.textSecondary,
   },
   perfectCard: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: Spacing.md,
-    backgroundColor: Colors.successLight,
-    borderRadius: Radius.lg,
-    padding: Spacing.lg,
+    paddingLeft: Spacing.md,
+    borderLeftWidth: 3,
+    borderLeftColor: Colors.success,
   },
   perfectText: {
-    flex: 1,
-    fontSize: 14,
-    fontWeight: '700',
+    fontFamily: Fonts.bodySemi,
+    fontSize: 15,
     color: Colors.textPrimary,
   },
   footer: {
     flexDirection: 'row',
-    gap: Spacing.md,
-    padding: Spacing.lg,
-    backgroundColor: Colors.surface,
-    borderTopWidth: 1,
-    borderTopColor: Colors.border,
+    gap: Spacing.sm,
+    paddingHorizontal: Spacing.xl,
+    paddingBottom: Spacing.lg,
   },
   primaryButton: {
     flex: 1,
     backgroundColor: Colors.primary,
-    borderRadius: Radius.pill,
-    paddingVertical: 14,
+    borderRadius: Radius.lg,
+    paddingVertical: 16,
     alignItems: 'center',
-    justifyContent: 'center',
+    borderBottomWidth: 4,
+    borderBottomColor: 'rgba(0,0,0,0.18)',
   },
   primaryButtonText: {
-    color: Colors.surface,
+    fontFamily: Fonts.bodyExtra,
     fontSize: 15,
-    fontWeight: '700',
+    color: Colors.onPrimary,
   },
   secondaryButton: {
     flex: 1,
-    backgroundColor: Colors.primaryLight,
-    borderRadius: Radius.pill,
-    paddingVertical: 14,
+    borderWidth: 1,
+    borderColor: Colors.borderStrong,
+    borderRadius: Radius.lg,
+    paddingVertical: 15,
     alignItems: 'center',
-    justifyContent: 'center',
   },
   secondaryButtonText: {
-    color: Colors.primary,
+    fontFamily: Fonts.bodyBold,
     fontSize: 15,
-    fontWeight: '700',
+    color: Colors.textPrimary,
   },
   pressed: {
     opacity: 0.9,
+  },
+  header: {
+    gap: 6,
+  },
+  scoreTile: {
+    padding: Spacing.xl,
+  },
+  scoreLabel: {
+    fontFamily: Fonts.bodyExtra,
+    fontSize: 11,
+    letterSpacing: 1.6,
+    textTransform: 'uppercase',
+    color: 'rgba(18, 15, 43, 0.65)',
+  },
+  metricDivider: {
+    width: StyleSheet.hairlineWidth,
+    backgroundColor: Colors.borderStrong,
+    marginHorizontal: Spacing.md,
   },
 });

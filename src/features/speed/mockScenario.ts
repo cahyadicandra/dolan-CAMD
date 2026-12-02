@@ -1,6 +1,8 @@
 import { SPEED_QUESTIONS } from '../../data/speed';
+import { warnaUntuk } from '../../services/api/mappers';
+import { ambilMaskot } from '../../utils/maskot';
+import { isJawabanBenar, poinKecepatan } from '../../utils/soal';
 import {
-  AnswerKey,
   AnswerSubmitPayload,
   LeaderboardShowPayload,
   LiveAnswerResult,
@@ -18,11 +20,11 @@ interface BotPlayer extends Player {
 }
 
 const INITIAL_BOTS: BotPlayer[] = [
-  { id: 'bot-1', nickname: 'Dimas Pratama', avatarColor: '#3B82F6', points: 0, connected: true, baseAccuracy: 0.9 },
-  { id: 'bot-2', nickname: 'Nadia Kusuma', avatarColor: '#EC4899', points: 0, connected: true, baseAccuracy: 0.8 },
-  { id: 'bot-3', nickname: 'Bima Sakti', avatarColor: '#10B981', points: 0, connected: true, baseAccuracy: 0.75 },
-  { id: 'bot-4', nickname: 'Alya Putri', avatarColor: '#F59E0B', points: 0, connected: true, baseAccuracy: 0.7 },
-  { id: 'bot-5', nickname: 'Reza Fauzi', avatarColor: '#8B5CF6', points: 0, connected: true, baseAccuracy: 0.65 },
+  { id: 'bot-1', nickname: 'Dimas Pratama', maskot: 'harimau', avatarColor: warnaUntuk('harimau', ''), points: 0, connected: true, baseAccuracy: 0.9 },
+  { id: 'bot-2', nickname: 'Nadia Kusuma', maskot: 'orangutan', avatarColor: warnaUntuk('orangutan', ''), points: 0, connected: true, baseAccuracy: 0.8 },
+  { id: 'bot-3', nickname: 'Bima Sakti', maskot: 'gajah', avatarColor: warnaUntuk('gajah', ''), points: 0, connected: true, baseAccuracy: 0.75 },
+  { id: 'bot-4', nickname: 'Alya Putri', maskot: 'penyu', avatarColor: warnaUntuk('penyu', ''), points: 0, connected: true, baseAccuracy: 0.7 },
+  { id: 'bot-5', nickname: 'Reza Fauzi', maskot: 'kakaktua', avatarColor: warnaUntuk('kakaktua', ''), points: 0, connected: true, baseAccuracy: 0.65 },
 ];
 
 export class SpeedMockScenario {
@@ -95,7 +97,8 @@ export class SpeedMockScenario {
     const me: Player = {
       id: payload.playerId || `usr-${Date.now()}`,
       nickname: payload.nickname.trim(),
-      avatarColor: '#F97316',
+      maskot: ambilMaskot(payload.maskot, payload.nickname).id,
+      avatarColor: warnaUntuk(payload.maskot, payload.nickname),
       points: 0,
       connected: true,
       teamId: isTerritoryCode ? 'team-merah' : undefined,
@@ -158,6 +161,7 @@ export class SpeedMockScenario {
       index: this.currentQuestionIdx + 1,
       total: SPEED_QUESTIONS.length,
       question: rawQ.question,
+      type: rawQ.type,
       durationSeconds: rawQ.durationSeconds,
       options: rawQ.options,
       basePoints: rawQ.basePoints,
@@ -193,14 +197,13 @@ export class SpeedMockScenario {
     const rawQ = SPEED_QUESTIONS[this.currentQuestionIdx];
     if (!rawQ || !this.me) return;
 
-    const isCorrect = payload.key === rawQ.correctKey;
+    const isCorrect = isJawabanBenar(rawQ.correctKey, payload.key);
     const durationMs = rawQ.durationSeconds * 1000;
     const timeSpentMs = Math.min(payload.answeredInMs, durationMs);
     const timeSpentSeconds = Math.max(1, Math.round(timeSpentMs / 1000));
-    const remainingRatio = Math.max(0, (durationMs - timeSpentMs) / durationMs);
 
-    // Rumus: round(basePoints * (0.5 + 0.5 * sisaWaktu / durasi))
-    const earnedPoints = isCorrect ? Math.round(rawQ.basePoints * (0.5 + 0.5 * remainingRatio)) : 0;
+    // Rumus Speed Clash CMS: benar ? 100 + round(100 × sisaWaktu / durasi) : 0
+    const earnedPoints = poinKecepatan(isCorrect, timeSpentMs / 1000, rawQ.durationSeconds);
 
     const previousPoints = this.me.points;
     this.me.points += earnedPoints;
@@ -214,7 +217,7 @@ export class SpeedMockScenario {
       const botCorrect = Math.random() < bot.baseAccuracy;
       if (botCorrect) {
         const botRatio = 0.3 + Math.random() * 0.6;
-        bot.points += Math.round(rawQ.basePoints * (0.5 + 0.5 * botRatio));
+        bot.points += poinKecepatan(true, rawQ.durationSeconds * (1 - botRatio), rawQ.durationSeconds);
       }
     });
 
@@ -225,6 +228,7 @@ export class SpeedMockScenario {
     const prevPlayers = [{ ...this.me, points: previousPoints }, ...this.bots].sort((a, b) => b.points - a.points);
     const previousRank = prevPlayers.findIndex((p) => p.id === this.me?.id) + 1;
 
+    const kunci = Array.isArray(rawQ.correctKey) ? rawQ.correctKey : [rawQ.correctKey];
     const result: LiveAnswerResult = {
       questionId: rawQ.id,
       selectedKey: payload.key,
@@ -236,12 +240,9 @@ export class SpeedMockScenario {
       currentRank,
       previousRank,
       explanation: rawQ.explanation,
-      classStats: {
-        A: rawQ.correctKey === 'A' ? 62 : 12,
-        B: rawQ.correctKey === 'B' ? 58 : 15,
-        C: rawQ.correctKey === 'C' ? 65 : 10,
-        D: rawQ.correctKey === 'D' ? 55 : 15,
-      },
+      classStats: Object.fromEntries(
+        rawQ.options.map((o) => [o.key, kunci.includes(o.key) ? 60 : Math.round(40 / Math.max(1, rawQ.options.length - 1))]),
+      ),
     };
 
     if (this.currentRoom) this.currentRoom.status = 'reveal';

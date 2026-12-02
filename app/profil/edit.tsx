@@ -12,7 +12,7 @@ import {
   View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { Colors, Radius, Shadows, Spacing } from '../../src/constants/theme';
+import { Colors, Fonts, Radius, Spacing } from '../../src/constants/theme';
 import { ProfileAvatar } from '../../src/features/profile/components/ProfileAvatar';
 import {
   AVATAR_COLORS,
@@ -165,12 +165,12 @@ export default function EditProfilScreen() {
 
   return (
     <SafeAreaView style={styles.safeArea} edges={['top', 'bottom']}>
-      <StatusBar style="dark" />
+      <StatusBar style="light" />
       <View style={styles.topBar}>
         <Pressable onPress={handleClose} style={styles.iconBtn}>
           <Ionicons name="close" size={22} color={Colors.textPrimary} />
         </Pressable>
-        <Text style={styles.topBarTitle}>Edit Profil</Text>
+        <Text style={styles.topBarTitle}>Ubah profil</Text>
         <Pressable
           disabled={!canSave}
           onPress={handleSave}
@@ -204,12 +204,6 @@ export default function EditProfilScreen() {
           <Text style={styles.previewName}>
             {nickname.trim() || 'Nama Panggilan'}
           </Text>
-          <Text style={styles.previewMeta}>
-            {className || 'Kelas'} · {schoolName || 'Sekolah'}
-          </Text>
-          {bio.trim() ? (
-            <Text style={styles.previewBio}>{bio.trim()}</Text>
-          ) : null}
         </View>
 
         {/* Pilih Mode Avatar */}
@@ -453,79 +447,70 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'space-between',
     paddingHorizontal: Spacing.lg,
-    paddingVertical: Spacing.md,
-    backgroundColor: Colors.surface,
-    borderBottomWidth: 1,
-    borderBottomColor: Colors.border,
+    paddingVertical: Spacing.sm,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderBottomColor: Colors.borderStrong,
   },
   iconBtn: {
-    width: 36,
-    height: 36,
-    borderRadius: Radius.pill,
+    width: 40,
+    height: 40,
     justifyContent: 'center',
     alignItems: 'center',
   },
   topBarTitle: {
-    fontSize: 16,
-    fontWeight: '800',
+    fontFamily: Fonts.display,
+    fontSize: 20,
+    letterSpacing: -0.4,
     color: Colors.textPrimary,
   },
   saveBtn: {
     backgroundColor: Colors.primary,
-    paddingHorizontal: Spacing.lg,
+    borderRadius: Radius.sm,
+    paddingHorizontal: 14,
     paddingVertical: 8,
-    borderRadius: Radius.pill,
   },
   saveBtnDisabled: {
-    backgroundColor: Colors.border,
+    backgroundColor: Colors.surface,
   },
   saveBtnText: {
-    color: Colors.surface,
+    fontFamily: Fonts.bodyExtra,
     fontSize: 13,
-    fontWeight: '700',
+    color: Colors.onPrimary,
   },
   saveBtnTextDisabled: {
     color: Colors.textMuted,
   },
   content: {
-    padding: Spacing.lg,
-    gap: Spacing.lg,
+    paddingHorizontal: Spacing.xl,
+    paddingTop: Spacing.xl,
     paddingBottom: Spacing.xxxl,
+    gap: Spacing.xl,
   },
   previewCard: {
-    backgroundColor: Colors.surface,
-    borderRadius: Radius.xl,
-    padding: Spacing.xl,
+    flexDirection: 'row',
     alignItems: 'center',
-    overflow: 'hidden',
-    ...Shadows.card,
+    gap: Spacing.lg,
+    paddingBottom: Spacing.xl,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderBottomColor: Colors.borderStrong,
   },
   previewStrip: {
     position: 'absolute',
-    top: 0,
     left: 0,
-    right: 0,
-    height: 6,
+    bottom: -1,
+    width: 48,
+    height: 3,
+    borderRadius: 2,
   },
   previewName: {
-    fontSize: 18,
-    fontWeight: '800',
+    flexShrink: 1,
+    fontFamily: Fonts.display,
+    fontSize: 28,
+    letterSpacing: -0.8,
     color: Colors.textPrimary,
-    marginTop: Spacing.sm,
-  },
-  previewMeta: {
-    fontSize: 12,
-    color: Colors.textSecondary,
-    marginTop: 2,
-  },
-  previewBio: {
-    fontSize: 12,
-    color: Colors.textPrimary,
-    textAlign: 'center',
-    marginTop: Spacing.xs,
   },
   section: {
-    gap: Spacing.xs,
+    gap: Spacing.sm,
   },
   labelRow: {
     flexDirection: 'row',
@@ -533,39 +518,39 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   label: {
-    fontSize: 13,
-    fontWeight: '700',
-    color: Colors.textPrimary,
+    fontFamily: Fonts.bodyBold,
+    fontSize: 11,
+    letterSpacing: 1.4,
+    textTransform: 'uppercase',
+    color: Colors.textMuted,
   },
   counter: {
-    fontSize: 12,
-    color: Colors.textSecondary,
+    fontFamily: Fonts.bodySemi,
+    fontSize: 11,
+    color: Colors.textMuted,
   },
   modeRow: {
     flexDirection: 'row',
-    gap: Spacing.sm,
+    alignSelf: 'flex-start',
+    backgroundColor: Colors.surface,
+    borderRadius: Radius.sm,
+    padding: 3,
   },
   modeBtn: {
-    flex: 1,
-    paddingVertical: 9,
-    borderRadius: Radius.md,
-    borderWidth: 1,
-    borderColor: Colors.border,
-    backgroundColor: Colors.surface,
-    alignItems: 'center',
+    paddingHorizontal: 14,
+    paddingVertical: 7,
+    borderRadius: 9,
   },
   modeBtnActive: {
-    backgroundColor: Colors.primaryLight,
-    borderColor: Colors.primary,
+    backgroundColor: Colors.surfaceMuted,
   },
   modeBtnText: {
+    fontFamily: Fonts.bodySemi,
     fontSize: 13,
-    fontWeight: '600',
-    color: Colors.textSecondary,
+    color: Colors.textMuted,
   },
   modeBtnTextActive: {
-    color: Colors.primary,
-    fontWeight: '700',
+    color: Colors.textPrimary,
   },
   colorGrid: {
     flexDirection: 'row',
@@ -576,7 +561,9 @@ const styles = StyleSheet.create({
   colorDot: {
     width: 34,
     height: 34,
-    borderRadius: Radius.pill,
+    borderRadius: 10,
+    borderBottomWidth: 3,
+    borderBottomColor: 'rgba(0,0,0,0.18)',
   },
   colorDotSelected: {
     borderWidth: 3,
@@ -591,19 +578,17 @@ const styles = StyleSheet.create({
   emojiBox: {
     width: 44,
     height: 44,
-    borderRadius: Radius.md,
+    borderRadius: 12,
     backgroundColor: Colors.surface,
-    borderWidth: 1,
-    borderColor: Colors.border,
-    justifyContent: 'center',
     alignItems: 'center',
+    justifyContent: 'center',
   },
   emojiBoxSelected: {
-    borderColor: Colors.primary,
     borderWidth: 2,
-    backgroundColor: Colors.primaryLight,
+    borderColor: Colors.primary,
   },
   emojiText: {
+    fontFamily: Fonts.body,
     fontSize: 22,
   },
   frameRow: {
@@ -615,19 +600,18 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 6,
-    backgroundColor: Colors.surface,
     borderWidth: 1,
-    borderColor: Colors.border,
-    borderRadius: Radius.pill,
-    paddingHorizontal: Spacing.md,
-    paddingVertical: 8,
+    borderColor: Colors.borderStrong,
+    borderRadius: Radius.sm,
+    paddingHorizontal: 10,
+    paddingVertical: 7,
   },
   frameChipSelected: {
     borderColor: Colors.primary,
     backgroundColor: Colors.primaryLight,
   },
   frameChipLocked: {
-    opacity: 0.65,
+    opacity: 0.5,
   },
   frameSwatch: {
     width: 14,
@@ -636,18 +620,19 @@ const styles = StyleSheet.create({
     borderWidth: 3,
   },
   frameLabel: {
-    fontSize: 12,
-    fontWeight: '700',
+    fontFamily: Fonts.bodySemi,
+    fontSize: 13,
     color: Colors.textPrimary,
   },
   input: {
     backgroundColor: Colors.surface,
-    borderRadius: Radius.md,
     borderWidth: 1,
     borderColor: Colors.border,
+    borderRadius: Radius.md,
     paddingHorizontal: Spacing.md,
-    paddingVertical: 10,
-    fontSize: 14,
+    paddingVertical: 12,
+    fontFamily: Fonts.bodyMedium,
+    fontSize: 15,
     color: Colors.textPrimary,
   },
   bioInput: {
@@ -662,6 +647,7 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   errorText: {
+    fontFamily: Fonts.body,
     fontSize: 12,
     color: Colors.danger,
   },
@@ -671,24 +657,22 @@ const styles = StyleSheet.create({
     gap: Spacing.sm,
   },
   chip: {
-    paddingHorizontal: Spacing.md,
-    paddingVertical: 8,
-    borderRadius: Radius.pill,
-    backgroundColor: Colors.surface,
     borderWidth: 1,
-    borderColor: Colors.border,
+    borderColor: Colors.borderStrong,
+    borderRadius: Radius.sm,
+    paddingHorizontal: 12,
+    paddingVertical: 7,
   },
   chipActive: {
-    backgroundColor: Colors.primary,
     borderColor: Colors.primary,
+    backgroundColor: Colors.primaryLight,
   },
   chipText: {
-    fontSize: 12,
-    fontWeight: '600',
+    fontFamily: Fonts.bodySemi,
+    fontSize: 13,
     color: Colors.textSecondary,
   },
   chipTextActive: {
-    color: Colors.surface,
-    fontWeight: '700',
+    color: Colors.primary,
   },
 });

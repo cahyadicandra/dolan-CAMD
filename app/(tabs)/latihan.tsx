@@ -12,7 +12,7 @@ import {
   View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { Colors, Radius, Spacing } from '../../src/constants/theme';
+import { Colors, Radius, Spacing, Fonts } from '../../src/constants/theme';
 import { PracticeCard } from '../../src/features/home';
 import { applyStoredProgress } from '../../src/features/practice/practiceStorage';
 import { getPracticeModules } from '../../src/services/homeService';
@@ -103,9 +103,9 @@ export default function LatihanScreen() {
           />
         }
       >
-        <Text style={styles.title}>Latihan Mandiri</Text>
+        <Text style={styles.title}>Latihan mandiri</Text>
         <Text style={styles.subtitle}>
-          Asah logika dengan soal interaktif sesuai bab pelajaranmu.
+          Kerjakan soal per bab, kapan saja, tanpa menunggu kelas.
         </Text>
 
         {/* Search Input */}
@@ -221,18 +221,24 @@ const styles = StyleSheet.create({
     backgroundColor: Colors.background,
   },
   content: {
-    padding: Spacing.lg,
+    paddingHorizontal: Spacing.xl,
+    paddingTop: Spacing.lg,
+    paddingBottom: Spacing.xxxl,
     gap: Spacing.md,
   },
   title: {
-    fontSize: 24,
-    fontWeight: '800',
+    fontFamily: Fonts.display,
+    fontSize: 34,
+    lineHeight: 36,
+    letterSpacing: -1,
     color: Colors.textPrimary,
   },
   subtitle: {
+    marginTop: 6,
+    fontFamily: Fonts.body,
     fontSize: 13,
+    lineHeight: 19,
     color: Colors.textSecondary,
-    marginTop: -Spacing.xs,
   },
   searchBox: {
     flexDirection: 'row',
@@ -246,6 +252,7 @@ const styles = StyleSheet.create({
     gap: Spacing.sm,
   },
   searchInput: {
+    fontFamily: Fonts.body,
     flex: 1,
     fontSize: 14,
     color: Colors.textPrimary,
@@ -268,8 +275,8 @@ const styles = StyleSheet.create({
     borderColor: Colors.primary,
   },
   chipText: {
+    fontFamily: Fonts.bodySemi,
     fontSize: 13,
-    fontWeight: '600',
     color: Colors.textSecondary,
   },
   chipTextActive: {
@@ -285,13 +292,13 @@ const styles = StyleSheet.create({
     backgroundColor: Colors.primaryLight,
   },
   statusChipText: {
+    fontFamily: Fonts.bodySemi,
     fontSize: 12,
-    fontWeight: '600',
     color: Colors.textSecondary,
   },
   statusChipTextActive: {
     color: Colors.primary,
-    fontWeight: '700',
+    fontFamily: Fonts.bodyBold,
   },
   loadingBox: {
     paddingVertical: Spacing.xxxl,
@@ -307,8 +314,8 @@ const styles = StyleSheet.create({
     borderColor: Colors.border,
   },
   emptyTitle: {
+    fontFamily: Fonts.bodySemi,
     fontSize: 14,
-    fontWeight: '600',
     color: Colors.textSecondary,
     textAlign: 'center',
   },
@@ -320,8 +327,8 @@ const styles = StyleSheet.create({
     backgroundColor: Colors.primaryLight,
   },
   resetText: {
+    fontFamily: Fonts.bodyBold,
     fontSize: 13,
-    fontWeight: '700',
     color: Colors.primary,
   },
   list: {

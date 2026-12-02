@@ -1,4 +1,9 @@
+import type { TipeSoal } from './api';
+
 export type AnswerKey = 'A' | 'B' | 'C' | 'D';
+
+/** Satu huruf (PG, benar/salah) atau beberapa huruf (pilihan_ganda_kompleks). */
+export type Answer = AnswerKey | AnswerKey[];
 
 export interface AnswerOption {
   key: AnswerKey;
@@ -10,16 +15,18 @@ export interface QuizQuestion {
   index: number;
   total: number;
   question: string;
+  /** Tipe soal dari bank soal CMS. Kosong = pilihan_ganda. */
+  type?: TipeSoal;
   durationSeconds: number;
   options: AnswerOption[];
-  correctKey: AnswerKey;
+  correctKey: Answer;
   explanation: string;
   basePoints: number;
 }
 
 export interface ArenaAnswerResult {
   question: QuizQuestion;
-  selectedKey: AnswerKey | null;
+  selectedKey: Answer | null;
   isCorrect: boolean;
   earnedPoints: number;
   timeSpentSeconds: number;

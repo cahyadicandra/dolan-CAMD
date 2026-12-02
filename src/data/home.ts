@@ -43,8 +43,8 @@ export const MOCK_PRACTICE_MODULES: PracticeModule[] = [
     totalQuestions: 10,
     completedQuestions: 6,
     status: 'lanjutkan',
-    accentBg: '#FEF3C7',
-    accentText: '#B45309',
+    accentBg: 'rgba(242, 173, 85, 0.18)',
+    accentText: '#F2AD55',
   },
   {
     id: 'prac-02',
@@ -54,8 +54,8 @@ export const MOCK_PRACTICE_MODULES: PracticeModule[] = [
     totalQuestions: 12,
     completedQuestions: 0,
     status: 'baru',
-    accentBg: '#DBEAFE',
-    accentText: '#1D4ED8',
+    accentBg: 'rgba(128, 134, 242, 0.2)',
+    accentText: '#A9ADFF',
   },
   {
     id: 'prac-03',
@@ -65,8 +65,8 @@ export const MOCK_PRACTICE_MODULES: PracticeModule[] = [
     totalQuestions: 10,
     completedQuestions: 10,
     status: 'selesai',
-    accentBg: '#D1FAE5',
-    accentText: '#047857',
+    accentBg: 'rgba(69, 201, 173, 0.18)',
+    accentText: '#45C9AD',
   },
   {
     id: 'prac-04',
@@ -76,8 +76,8 @@ export const MOCK_PRACTICE_MODULES: PracticeModule[] = [
     totalQuestions: 8,
     completedQuestions: 3,
     status: 'lanjutkan',
-    accentBg: '#FCE7F3',
-    accentText: '#BE185D',
+    accentBg: 'rgba(238, 143, 191, 0.18)',
+    accentText: '#EE8FBF',
   },
 ];
 

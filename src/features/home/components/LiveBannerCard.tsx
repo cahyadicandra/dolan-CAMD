@@ -1,6 +1,8 @@
+import { Ionicons } from '@expo/vector-icons';
 import React, { useEffect, useState } from 'react';
 import { Animated, Pressable, StyleSheet, Text, View } from 'react-native';
-import { Colors, Radius, Shadows, Spacing } from '../../../constants/theme';
+import { Petak } from '../../../components/ui/Petak';
+import { Colors, Fonts, Palette, Radius, Spacing } from '../../../constants/theme';
 import { LiveSession } from '../../../types';
 
 interface LiveBannerCardProps {
@@ -9,56 +11,32 @@ interface LiveBannerCardProps {
   onPracticePress?: () => void;
 }
 
-export function LiveBannerCard({
-  session,
-  onJoinPress,
-  onPracticePress,
-}: LiveBannerCardProps) {
-  const [pulseAnim] = useState(() => new Animated.Value(1));
+/** Sesi yang sedang dibuka guru, tampil sebagai petak besar seperti ubin di papan smartboard. */
+export function LiveBannerCard({ session, onJoinPress, onPracticePress }: LiveBannerCardProps) {
+  const [pulse] = useState(() => new Animated.Value(1));
 
   useEffect(() => {
     if (!session) return;
-
     const loop = Animated.loop(
       Animated.sequence([
-        Animated.timing(pulseAnim, {
-          toValue: 0.25,
-          duration: 700,
-          useNativeDriver: true,
-        }),
-        Animated.timing(pulseAnim, {
-          toValue: 1,
-          duration: 700,
-          useNativeDriver: true,
-        }),
+        Animated.timing(pulse, { toValue: 0.3, duration: 700, useNativeDriver: true }),
+        Animated.timing(pulse, { toValue: 1, duration: 700, useNativeDriver: true }),
       ]),
     );
     loop.start();
-
-    return () => {
-      loop.stop();
-    };
-  }, [pulseAnim, session]);
+    return () => loop.stop();
+  }, [pulse, session]);
 
   if (!session) {
     return (
-      <View style={styles.emptyCard}>
-        <View style={styles.liveRow}>
-          <View style={styles.emptyDot} />
-          <Text style={styles.emptyLabel}>Tidak ada sesi live</Text>
-        </View>
-        <Text style={styles.emptyTitle}>
-          Belum ada sesi live. Coba latihan mandiri dulu.
+      <View style={styles.empty}>
+        <Text style={styles.emptyTitle}>Belum ada sesi dibuka</Text>
+        <Text style={styles.emptyBody}>
+          Kalau guru membuka ruang di smartboard, sesinya muncul di sini.
         </Text>
         {onPracticePress ? (
-          <Pressable
-            onPress={onPracticePress}
-            style={({ pressed }) => [
-              styles.emptyButton,
-              pressed && styles.ctaPressed,
-            ]}
-          >
-            <Text style={styles.emptyButtonText}>Buka latihan mandiri →</Text>
+          <Pressable onPress={onPracticePress} hitSlop={8}>
+            <Text style={styles.emptyLink}>Latihan mandiri dulu →</Text>
           </Pressable>
         ) : null}
       </View>
@@ -66,132 +44,150 @@ export function LiveBannerCard({
   }
 
   return (
-    <View style={styles.card}>
-      <View style={styles.liveRow}>
-        <Animated.View style={[styles.liveDot, { opacity: pulseAnim }]} />
-        <Text style={styles.liveLabel}>Sedang berlangsung di kelasmu</Text>
-      </View>
-
-      <Text style={styles.title}>{session.title}</Text>
-      <Text style={styles.subtitle}>
-        {session.teacherName} · {session.joinedCount} siswa sudah bergabung
-      </Text>
-
-      <Pressable
-        onPress={onJoinPress}
-        style={({ pressed }) => [styles.ctaButton, pressed && styles.ctaPressed]}
-      >
-        <Text style={styles.ctaText}>Gabung sekarang</Text>
-        <View style={styles.arrowCircle}>
-          <Text style={styles.arrowText}>→</Text>
+    <Pressable onPress={onJoinPress} style={({ pressed }) => pressed && styles.pressed}>
+      <Petak color={Palette.tileB} radius={22} depth={6} style={styles.tile}>
+        <View style={styles.topRow}>
+          <View style={styles.liveTag}>
+            <Animated.View style={[styles.liveDot, { opacity: pulse }]} />
+            <Text style={styles.liveText}>Live di kelasmu</Text>
+          </View>
+          <Text style={styles.count}>{session.joinedCount} di lobi</Text>
         </View>
-      </Pressable>
-    </View>
+
+        <Text style={styles.title} numberOfLines={2}>
+          {session.title}
+        </Text>
+        <Text style={styles.meta}>
+          {session.teacherName} · {session.subject}
+        </Text>
+
+        <View style={styles.footer}>
+          <View>
+            <Text style={styles.codeLabel}>Kode ruang</Text>
+            <Text style={styles.code}>{session.roomCode}</Text>
+          </View>
+          <View style={styles.joinBtn}>
+            <Text style={styles.joinText}>Gabung</Text>
+            <Ionicons name="arrow-forward" size={16} color={Palette.text} />
+          </View>
+        </View>
+      </Petak>
+    </Pressable>
   );
 }
 
+const INK = Palette.ink;
+
 const styles = StyleSheet.create({
-  card: {
-    backgroundColor: Colors.primary,
-    borderRadius: Radius.xl,
+  pressed: {
+    transform: [{ translateY: 2 }],
+  },
+  tile: {
     padding: Spacing.xl,
-    ...Shadows.elevated,
+    paddingBottom: Spacing.lg,
   },
-  emptyCard: {
-    backgroundColor: Colors.surfaceMuted,
-    borderRadius: Radius.xl,
-    padding: Spacing.xl,
-    borderWidth: 1,
-    borderColor: Colors.border,
-  },
-  liveRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: Spacing.sm,
-    marginBottom: Spacing.sm,
-  },
-  liveDot: {
-    width: 8,
-    height: 8,
-    borderRadius: Radius.pill,
-    backgroundColor: Colors.success,
-  },
-  emptyDot: {
-    width: 8,
-    height: 8,
-    borderRadius: Radius.pill,
-    backgroundColor: Colors.textMuted,
-  },
-  liveLabel: {
-    color: Colors.primaryLight,
-    fontSize: 12,
-    fontWeight: '600',
-  },
-  emptyLabel: {
-    color: Colors.textSecondary,
-    fontSize: 12,
-    fontWeight: '600',
-  },
-  title: {
-    color: Colors.surface,
-    fontSize: 20,
-    fontWeight: '800',
-    marginBottom: 4,
-  },
-  emptyTitle: {
-    color: Colors.textPrimary,
-    fontSize: 15,
-    fontWeight: '700',
-    marginBottom: Spacing.md,
-  },
-  subtitle: {
-    color: Colors.primaryLight,
-    fontSize: 13,
-    marginBottom: Spacing.lg,
-  },
-  ctaButton: {
-    backgroundColor: Colors.surface,
-    borderRadius: Radius.pill,
-    paddingVertical: 10,
-    paddingLeft: Spacing.lg,
-    paddingRight: 8,
+  topRow: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
   },
-  emptyButton: {
-    alignSelf: 'flex-start',
-    backgroundColor: Colors.surface,
-    borderRadius: Radius.pill,
-    paddingVertical: 8,
-    paddingHorizontal: Spacing.md,
-    borderWidth: 1,
-    borderColor: Colors.border,
-  },
-  emptyButtonText: {
-    color: Colors.primary,
-    fontSize: 13,
-    fontWeight: '700',
-  },
-  ctaPressed: {
-    opacity: 0.9,
-  },
-  ctaText: {
-    color: Colors.primary,
-    fontSize: 14,
-    fontWeight: '700',
-  },
-  arrowCircle: {
-    width: 30,
-    height: 30,
-    borderRadius: Radius.pill,
-    backgroundColor: Colors.primary,
-    justifyContent: 'center',
+  liveTag: {
+    flexDirection: 'row',
     alignItems: 'center',
+    gap: 6,
+    backgroundColor: INK,
+    borderRadius: Radius.pill,
+    paddingHorizontal: 10,
+    paddingVertical: 5,
   },
-  arrowText: {
-    color: Colors.surface,
-    fontSize: 16,
-    fontWeight: '700',
+  liveDot: {
+    width: 7,
+    height: 7,
+    borderRadius: 4,
+    backgroundColor: Palette.danger,
+  },
+  liveText: {
+    fontFamily: Fonts.bodyBold,
+    fontSize: 11,
+    letterSpacing: 0.6,
+    color: Palette.text,
+  },
+  count: {
+    fontFamily: Fonts.bodySemi,
+    fontSize: 12,
+    color: 'rgba(18, 15, 43, 0.7)',
+  },
+  title: {
+    marginTop: Spacing.lg,
+    fontFamily: Fonts.display,
+    fontSize: 28,
+    lineHeight: 30,
+    letterSpacing: -0.8,
+    color: INK,
+  },
+  meta: {
+    marginTop: 6,
+    fontFamily: Fonts.bodyMedium,
+    fontSize: 13,
+    color: 'rgba(18, 15, 43, 0.72)',
+  },
+  footer: {
+    marginTop: Spacing.xl,
+    flexDirection: 'row',
+    alignItems: 'flex-end',
+    justifyContent: 'space-between',
+  },
+  codeLabel: {
+    fontFamily: Fonts.bodyBold,
+    fontSize: 10,
+    letterSpacing: 1.4,
+    textTransform: 'uppercase',
+    color: 'rgba(18, 15, 43, 0.6)',
+  },
+  code: {
+    fontFamily: Fonts.display,
+    fontSize: 26,
+    letterSpacing: 2,
+    color: INK,
+  },
+  joinBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    backgroundColor: INK,
+    borderRadius: Radius.md,
+    paddingHorizontal: 18,
+    paddingVertical: 12,
+  },
+  joinText: {
+    fontFamily: Fonts.bodyBold,
+    fontSize: 15,
+    color: Palette.text,
+  },
+  empty: {
+    borderRadius: 22,
+    borderWidth: 1.5,
+    borderStyle: 'dashed',
+    borderColor: Colors.borderStrong,
+    padding: Spacing.xl,
+    gap: 6,
+  },
+  emptyTitle: {
+    fontFamily: Fonts.display,
+    fontSize: 20,
+    color: Colors.textPrimary,
+    letterSpacing: -0.4,
+  },
+  emptyBody: {
+    fontFamily: Fonts.body,
+    fontSize: 13,
+    lineHeight: 19,
+    color: Colors.textSecondary,
+  },
+  emptyLink: {
+    marginTop: Spacing.sm,
+    fontFamily: Fonts.bodyBold,
+    fontSize: 13,
+    color: Colors.primary,
   },
 });

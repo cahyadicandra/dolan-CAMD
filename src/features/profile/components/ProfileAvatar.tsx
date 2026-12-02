@@ -1,6 +1,6 @@
 import React from 'react';
 import { StyleSheet, Text, View } from 'react-native';
-import { Colors, Radius } from '../../../constants/theme';
+import { Colors, Fonts, Radius } from '../../../constants/theme';
 import {
   FRAME_OPTIONS,
   type AvatarMode,
@@ -82,6 +82,6 @@ const styles = StyleSheet.create({
   },
   avatarText: {
     color: Colors.surface,
-    fontWeight: '800',
+    fontFamily: Fonts.bodyExtra,
   },
 });

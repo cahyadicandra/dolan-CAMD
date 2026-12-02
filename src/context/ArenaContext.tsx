@@ -1,8 +1,9 @@
 import React, { createContext, useContext, useEffect, useState } from 'react';
 import { useRouter } from 'expo-router';
 import { arenaService } from '../services/arenaService';
+import type { MaskotId } from '../types/api';
 import {
-  AnswerKey,
+  Answer,
   ConnectionState,
   LeaderboardShowPayload,
   LiveAnswerResult,
@@ -16,10 +17,16 @@ export interface ArenaContextValue {
   // Dipakai bersama (Daus membaca ini)
   room: Room | null;
   me: Player | null;
+  /** pemain di sesi (dari sesi:pemain / room:state) */
+  players: Player[];
   nickname: string;
   playerId: string | null;
   connection: ConnectionState;
-  joinRoom(code: string, nickname: string): Promise<{ ok: true; room: Room } | { ok: false; reason: string }>;
+  joinRoom(
+    code: string,
+    nickname: string,
+    extra?: { maskot?: MaskotId; nis?: string },
+  ): Promise<{ ok: true; room: Room } | { ok: false; reason: string }>;
   leaveRoom(): void;
 
   // Khusus Speed Clash
@@ -27,8 +34,8 @@ export interface ArenaContextValue {
   lastResult: LiveAnswerResult | null;
   leaderboard: LeaderboardShowPayload | null;
   finishedSummary: RoomFinishedPayload | null;
-  answeredKey: AnswerKey | null;
-  submitAnswer(key: AnswerKey | null, answeredInMs: number): void;
+  answeredKey: Answer | null;
+  submitAnswer(key: Answer | null, answeredInMs: number): void;
 
   // Nilai pembantu (derived values)
   score: number;
@@ -40,6 +47,7 @@ const ArenaContext = createContext<ArenaContextValue | undefined>(undefined);
 export function ArenaProvider({ children }: { children: React.ReactNode }) {
   const [room, setRoom] = useState<Room | null>(null);
   const [me, setMe] = useState<Player | null>(null);
+  const [players, setPlayers] = useState<Player[]>([]);
   const [nickname, setNickname] = useState('');
   const [playerId, setPlayerId] = useState<string | null>(null);
   const [connection, setConnection] = useState<ConnectionState>('disconnected');
@@ -48,7 +56,7 @@ export function ArenaProvider({ children }: { children: React.ReactNode }) {
   const [lastResult, setLastResult] = useState<LiveAnswerResult | null>(null);
   const [leaderboard, setLeaderboard] = useState<LeaderboardShowPayload | null>(null);
   const [finishedSummary, setFinishedSummary] = useState<RoomFinishedPayload | null>(null);
-  const [answeredKey, setAnsweredKey] = useState<AnswerKey | null>(null);
+  const [answeredKey, setAnsweredKey] = useState<Answer | null>(null);
 
   useEffect(() => {
     // Cek apakah ada sesi tersimpan
@@ -70,6 +78,7 @@ export function ArenaProvider({ children }: { children: React.ReactNode }) {
 
     const unsubState = arenaService.on('room:state', ({ room: updatedRoom, players }) => {
       setRoom(updatedRoom);
+      setPlayers(players);
       if (me) {
         const currentMe = players.find((p) => p.id === me.id);
         if (currentMe) setMe(currentMe);
@@ -98,7 +107,12 @@ export function ArenaProvider({ children }: { children: React.ReactNode }) {
       setMe(fin.me);
     });
 
+    const unsubConnection = arenaService.on('connection', (state: ConnectionState) => {
+      setConnection(state);
+    });
+
     return () => {
+      unsubConnection();
       unsubJoined();
       unsubState();
       unsubQuestion();
@@ -110,13 +124,16 @@ export function ArenaProvider({ children }: { children: React.ReactNode }) {
 
   const joinRoom = async (
     code: string,
-    name: string
+    name: string,
+    extra?: { maskot?: MaskotId; nis?: string },
   ): Promise<{ ok: true; room: Room } | { ok: false; reason: string }> => {
     setConnection('connecting');
     const res = await arenaService.joinRoom({
       code,
       nickname: name,
       playerId: playerId || undefined,
+      maskot: extra?.maskot,
+      nis: extra?.nis,
     });
 
     if (res.ok) {
@@ -132,6 +149,7 @@ export function ArenaProvider({ children }: { children: React.ReactNode }) {
     arenaService.leaveRoom();
     setRoom(null);
     setMe(null);
+    setPlayers([]);
     setQuestion(null);
     setLastResult(null);
     setLeaderboard(null);
@@ -140,7 +158,7 @@ export function ArenaProvider({ children }: { children: React.ReactNode }) {
     setConnection('disconnected');
   };
 
-  const submitAnswer = (key: AnswerKey | null, answeredInMs: number) => {
+  const submitAnswer = (key: Answer | null, answeredInMs: number) => {
     if (!question) return;
     setAnsweredKey(key);
     arenaService.submitAnswer({
@@ -155,6 +173,7 @@ export function ArenaProvider({ children }: { children: React.ReactNode }) {
       value={{
         room,
         me,
+        players,
         nickname: nickname || me?.nickname || '',
         playerId,
         connection,

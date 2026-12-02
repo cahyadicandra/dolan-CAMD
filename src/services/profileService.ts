@@ -44,23 +44,23 @@ export interface FrameOption {
 }
 
 export const AVATAR_COLORS = [
-  '#10B981',
-  '#2B5BF5',
-  '#F97316',
-  '#8B5CF6',
-  '#EC4899',
-  '#0EA5E9',
-  '#EAB308',
-  '#EF4444',
+  '#45C9AD',
+  '#8086F2',
+  '#F59E3B',
+  '#EE8FBF',
+  '#F2AD55',
+  '#F7D774',
+  '#6FB7F2',
+  '#EF6B7B',
 ] as const;
 
 export const CARD_ACCENT_COLORS = [
-  '#2B5BF5',
-  '#10B981',
-  '#F97316',
-  '#8B5CF6',
-  '#EC4899',
-  '#0F172A',
+  '#F59E3B',
+  '#8086F2',
+  '#45C9AD',
+  '#EE8FBF',
+  '#F2AD55',
+  '#F7D774',
 ] as const;
 
 export const EMOJI_OPTIONS = [
@@ -88,25 +88,25 @@ export const SUBJECT_OPTIONS = [
 ] as const;
 
 export const FRAME_OPTIONS: FrameOption[] = [
-  { id: 'default', label: 'Polos', borderColor: '#E2E8F0' },
+  { id: 'default', label: 'Polos', borderColor: 'rgba(255, 255, 255, 0.2)' },
   {
     id: 'kilat',
     label: 'Kilat',
-    borderColor: '#F59E0B',
+    borderColor: '#F59E3B',
     requiredBadgeId: 'badge-kilat',
     requiredBadgeName: 'Kilat',
   },
   {
     id: 'perfect',
     label: 'Juara',
-    borderColor: '#2B5BF5',
+    borderColor: '#8086F2',
     requiredBadgeId: 'badge-perfect',
     requiredBadgeName: 'Perfect 10',
   },
   {
     id: 'petani',
     label: 'Sawah',
-    borderColor: '#10B981',
+    borderColor: '#45C9AD',
     requiredBadgeId: 'badge-petani',
     requiredBadgeName: 'Petani Ulung',
   },
@@ -121,10 +121,10 @@ let profileStore: EditableStudentProfile = {
   schoolName: MOCK_HOME_USER.schoolName,
   bio: 'Suka matematika & kuis cepat di kelas.',
   avatarMode: 'initials',
-  avatarColor: '#10B981',
+  avatarColor: '#45C9AD',
   avatarEmoji: '🦊',
   frameId: 'kilat',
-  cardAccentColor: '#2B5BF5',
+  cardAccentColor: '#F59E3B',
   favoriteSubjects: ['Matematika', 'Fisika'],
   weeklyPoints: MOCK_HOME_USER.weeklyPoints,
   classRank: MOCK_HOME_USER.classRank,
@@ -143,6 +143,41 @@ function computeInitials(name: string): string {
   if (parts.length === 0) return 'DL';
   if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
   return (parts[0][0] + parts[1][0]).toUpperCase();
+}
+
+/** id akun yang datanya sedang dipakai profileStore */
+let akunTersinkron: number | null = null;
+
+/**
+ * Samakan profil dengan akun yang sedang masuk (dipanggil AuthContext tiap akun berubah).
+ * Akun baru: identitas diambil dari akun, isian pribadi (bio, mapel favorit) dikosongkan.
+ * Akun yang sama: nama panggilan hasil edit tetap, hanya kelas & sekolah yang diperbarui.
+ */
+export function sinkronkanAkun(
+  akun: { id: number; nama: string; kelas: { nama: string; sekolah: { nama: string } } | null } | null,
+) {
+  if (!akun) {
+    akunTersinkron = null;
+    return;
+  }
+  if (akunTersinkron !== akun.id) {
+    akunTersinkron = akun.id;
+    const panggilan = akun.nama.trim().split(/\s+/)[0] ?? akun.nama;
+    profileStore = {
+      ...profileStore,
+      id: String(akun.id),
+      nickname: panggilan,
+      fullName: akun.nama,
+      initials: computeInitials(akun.nama),
+      bio: '',
+      favoriteSubjects: [],
+    };
+  }
+  profileStore = {
+    ...profileStore,
+    className: akun.kelas?.nama ?? '',
+    schoolName: akun.kelas?.sekolah.nama ?? '',
+  };
 }
 
 export async function getStudentProfile(): Promise<EditableStudentProfile> {

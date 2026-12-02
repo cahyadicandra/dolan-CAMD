@@ -1,8 +1,7 @@
-import React, { useState } from 'react';
+import { CameraView, useCameraPermissions } from 'expo-camera';
+import React, { useRef, useState } from 'react';
 import {
-  Alert,
   Dimensions,
-  Platform,
   Pressable,
   StyleSheet,
   Text,
@@ -12,7 +11,9 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { Ionicons } from '@expo/vector-icons';
-import { Colors, Radius, Spacing } from '../../src/constants/theme';
+import { Colors, Radius, Spacing, Fonts } from '../../src/constants/theme';
+import { isMockMode } from '../../src/services/arenaService';
+import { bacaQrDolan, PESAN_QR } from '../../src/utils/qr';
 
 const { width } = Dimensions.get('window');
 const SCAN_SIZE = width * 0.7;
@@ -21,6 +22,10 @@ export default function ArenaScanScreen() {
   const router = useRouter();
   const [torch, setTorch] = useState(false);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
+  const [permission, requestPermission] = useCameraPermissions();
+  // Kamera memanggil onBarcodeScanned berkali-kali; kunci setelah QR valid / tunda setelah QR salah
+  const lockedRef = useRef(false);
+  const lastInvalidRef = useRef<{ data: string; at: number } | null>(null);
 
   const showToast = (msg: string) => {
     setToastMessage(msg);
@@ -28,29 +33,31 @@ export default function ArenaScanScreen() {
   };
 
   const processBarcodeData = (rawText: string) => {
-    // Cek format: dolan://arena/join?code=482913 atau angka 6 digit
-    let extractedCode = '';
-    if (rawText.startsWith('dolan://arena/join?code=')) {
-      extractedCode = rawText.split('code=')[1]?.slice(0, 6);
-    } else {
-      const digitsOnly = rawText.replace(/\D/g, '');
-      if (digitsOnly.length === 6) {
-        extractedCode = digitsOnly;
+    if (lockedRef.current) return;
+    // DOLAN-JOIN:<kodeRuang> -> gabung sesi; DOLAN-KELAS:<kodeKelas> -> gabung kelas
+    const hasil = bacaQrDolan(rawText);
+    if (hasil.ok) {
+      lockedRef.current = true;
+      if (hasil.jenis === 'kelas') {
+        router.replace({ pathname: '/kelas/gabung', params: { kode: hasil.kode } } as any);
+      } else {
+        router.replace({ pathname: '/arena/join', params: { code: hasil.kode } } as any);
       }
+      return;
     }
-
-    if (extractedCode && /^\d{6}$/.test(extractedCode)) {
-      router.replace({
-        pathname: '/arena/join',
-        params: { code: extractedCode },
-      } as any);
-    } else {
-      showToast('QR ini bukan kode DOLAN yang valid.');
-    }
+    // QR salah yang sama jangan memunculkan pesan terus-menerus
+    const last = lastInvalidRef.current;
+    if (last && last.data === rawText && Date.now() - last.at < 3000) return;
+    lastInvalidRef.current = { data: rawText, at: Date.now() };
+    showToast(PESAN_QR[hasil.alasan]);
   };
 
   const handleSimulateScan = () => {
-    processBarcodeData('dolan://arena/join?code=482913');
+    processBarcodeData('DOLAN-JOIN:482913');
+  };
+
+  const handleSimulateKelas = () => {
+    processBarcodeData('DOLAN-KELAS:NSA2PA');
   };
 
   return (
@@ -66,7 +73,7 @@ export default function ArenaScanScreen() {
         >
           <Ionicons name="chevron-back" size={24} color="#FFFFFF" />
         </Pressable>
-        <Text style={styles.headerTitle}>Pindai QR Smartboard</Text>
+        <Text style={styles.headerTitle}>Pindai QR</Text>
         <Pressable
           onPress={() => setTorch((prev) => !prev)}
           style={[styles.torchButton, torch && styles.torchActive]}
@@ -74,16 +81,25 @@ export default function ArenaScanScreen() {
           <Ionicons
             name={torch ? 'flash' : 'flash-off'}
             size={20}
-            color={torch ? '#F59E0B' : '#FFFFFF'}
+            color={torch ? '#F59E3B' : '#FFFFFF'}
           />
         </Pressable>
       </View>
 
       {/* Viewfinder Area */}
       <View style={styles.scannerContainer}>
+        {permission?.granted && (
+          <CameraView
+            style={StyleSheet.absoluteFill}
+            facing="back"
+            enableTorch={torch}
+            barcodeScannerSettings={{ barcodeTypes: ['qr'] }}
+            onBarcodeScanned={(r) => processBarcodeData(r.data)}
+          />
+        )}
         <View style={styles.overlayTop}>
           <Text style={styles.hintText}>
-            Arahkan kamera ke QR code yang tampil di layar smartboard kelas
+            Arahkan kamera ke QR kelas dari guru atau QR lobi di smartboard
           </Text>
         </View>
 
@@ -96,9 +112,21 @@ export default function ArenaScanScreen() {
             <View style={[styles.corner, styles.cornerBL]} />
             <View style={[styles.corner, styles.cornerBR]} />
 
-            <View style={styles.scanTargetPlaceholder}>
-              <Ionicons name="qr-code" size={64} color="rgba(255,255,255,0.2)" />
-            </View>
+            {!permission?.granted && (
+              <View style={styles.scanTargetPlaceholder}>
+                <Ionicons name="camera-outline" size={48} color="rgba(255,255,255,0.35)" />
+                <Text style={styles.permissionText}>
+                  {permission && !permission.canAskAgain
+                    ? 'Izin kamera ditolak. Aktifkan lewat pengaturan HP.'
+                    : 'DOLAN butuh kamera untuk memindai QR.'}
+                </Text>
+                {permission?.canAskAgain !== false && (
+                  <Pressable style={styles.permissionButton} onPress={requestPermission}>
+                    <Text style={styles.permissionButtonText}>Izinkan kamera</Text>
+                  </Pressable>
+                )}
+              </View>
+            )}
           </View>
           <View style={styles.overlaySide} />
         </View>
@@ -106,18 +134,27 @@ export default function ArenaScanScreen() {
         <View style={styles.overlayBottom}>
           {toastMessage && (
             <View style={styles.toastCard}>
-              <Ionicons name="information-circle" size={18} color="#EF4444" />
+              <Ionicons name="information-circle" size={18} color="#EF6B7B" />
               <Text style={styles.toastText}>{toastMessage}</Text>
             </View>
           )}
 
-          <Pressable
-            style={({ pressed }) => [styles.simButton, pressed && styles.pressed]}
-            onPress={handleSimulateScan}
-          >
-            <Ionicons name="sparkles" size={16} color="#FDBA74" />
-            <Text style={styles.simButtonText}>Simulasi Deteksi QR Smartboard</Text>
-          </Pressable>
+          {isMockMode && (
+            <View style={styles.simRow}>
+              <Pressable
+                style={({ pressed }) => [styles.simButton, pressed && styles.pressed]}
+                onPress={handleSimulateKelas}
+              >
+                <Text style={styles.simButtonText}>Simulasi QR kelas</Text>
+              </Pressable>
+              <Pressable
+                style={({ pressed }) => [styles.simButton, pressed && styles.pressed]}
+                onPress={handleSimulateScan}
+              >
+                <Text style={styles.simButtonText}>Simulasi QR lobi</Text>
+              </Pressable>
+            </View>
+          )}
 
           <Pressable
             style={styles.manualButton}
@@ -134,7 +171,7 @@ export default function ArenaScanScreen() {
 const styles = StyleSheet.create({
   safeArea: {
     flex: 1,
-    backgroundColor: '#000000',
+    backgroundColor: Colors.arenaBg,
   },
   header: {
     flexDirection: 'row',
@@ -152,9 +189,9 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   headerTitle: {
+    fontFamily: Fonts.bodyBold,
     color: '#FFFFFF',
     fontSize: 16,
-    fontWeight: '700',
   },
   torchButton: {
     width: 40,
@@ -165,20 +202,21 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   torchActive: {
-    backgroundColor: 'rgba(245, 158, 11, 0.3)',
+    backgroundColor: 'rgba(245, 158, 59, 0.3)',
   },
   scannerContainer: {
     flex: 1,
   },
   overlayTop: {
     flex: 1,
-    backgroundColor: 'rgba(0,0,0,0.6)',
+    backgroundColor: 'rgba(18, 15, 43, 0.72)',
     justifyContent: 'center',
     alignItems: 'center',
     paddingHorizontal: Spacing.xl,
   },
   hintText: {
-    color: '#E2E8F0',
+    fontFamily: Fonts.body,
+    color: '#E4E1F5',
     fontSize: 13,
     textAlign: 'center',
     lineHeight: 18,
@@ -189,7 +227,7 @@ const styles = StyleSheet.create({
   },
   overlaySide: {
     flex: 1,
-    backgroundColor: 'rgba(0,0,0,0.6)',
+    backgroundColor: 'rgba(18, 15, 43, 0.72)',
   },
   viewfinderBox: {
     width: SCAN_SIZE,
@@ -235,10 +273,29 @@ const styles = StyleSheet.create({
   scanTargetPlaceholder: {
     justifyContent: 'center',
     alignItems: 'center',
+    gap: Spacing.sm,
+    paddingHorizontal: Spacing.lg,
+  },
+  permissionText: {
+    fontFamily: Fonts.body,
+    color: '#E4E1F5',
+    fontSize: 13,
+    textAlign: 'center',
+  },
+  permissionButton: {
+    backgroundColor: Colors.primary,
+    paddingVertical: 10,
+    paddingHorizontal: 18,
+    borderRadius: Radius.pill,
+  },
+  permissionButtonText: {
+    fontFamily: Fonts.bodyExtra,
+    color: Colors.onPrimary,
+    fontSize: 13,
   },
   overlayBottom: {
     flex: 1.5,
-    backgroundColor: 'rgba(0,0,0,0.6)',
+    backgroundColor: 'rgba(18, 15, 43, 0.72)',
     alignItems: 'center',
     paddingTop: Spacing.xl,
     gap: Spacing.md,
@@ -247,17 +304,21 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 8,
-    backgroundColor: 'rgba(239, 68, 68, 0.2)',
+    backgroundColor: 'rgba(239, 107, 123, 0.2)',
     borderWidth: 1,
-    borderColor: '#EF4444',
+    borderColor: '#EF6B7B',
     paddingVertical: 8,
     paddingHorizontal: 16,
     borderRadius: Radius.md,
   },
   toastText: {
-    color: '#FCA5A5',
+    fontFamily: Fonts.bodySemi,
+    color: '#F5A3AE',
     fontSize: 12,
-    fontWeight: '600',
+  },
+  simRow: {
+    flexDirection: 'row',
+    gap: Spacing.sm,
   },
   simButton: {
     flexDirection: 'row',
@@ -271,17 +332,17 @@ const styles = StyleSheet.create({
     borderRadius: Radius.pill,
   },
   simButtonText: {
+    fontFamily: Fonts.bodyBold,
     color: Colors.arenaTextPrimary,
     fontSize: 13,
-    fontWeight: '700',
   },
   manualButton: {
     paddingVertical: 8,
   },
   manualButtonText: {
+    fontFamily: Fonts.bodySemi,
     color: Colors.arenaTextSecondary,
     fontSize: 13,
-    fontWeight: '600',
   },
   pressed: {
     opacity: 0.8,

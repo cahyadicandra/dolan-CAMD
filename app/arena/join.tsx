@@ -5,6 +5,7 @@ import {
   KeyboardAvoidingView,
   Platform,
   Pressable,
+  ScrollView,
   StyleSheet,
   Text,
   TextInput,
@@ -14,20 +15,33 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { Ionicons } from '@expo/vector-icons';
-import { Colors, Radius, Spacing } from '../../src/constants/theme';
+import { MaskotPicker } from '../../src/components/ui/MaskotPicker';
+import { Colors, Fonts, Radius, Spacing } from '../../src/constants/theme';
 import { useArena } from '../../src/context/ArenaContext';
-import { arenaService } from '../../src/services/arenaService';
+import { MaskotAvatar } from '../../src/components/ui/MaskotAvatar';
+import { useAuth } from '../../src/context/AuthContext';
+import { arenaService, type SavedSession } from '../../src/services/arenaService';
+import type { MaskotId } from '../../src/types/api';
+import { pilihMaskotAcak } from '../../src/utils/maskot';
 
+/**
+ * Gabung sesi: `POST /sesi/join { kodeRuang, maskot }` dengan token akun siswa (usulan v0.8).
+ * Nama diambil dari akun. Sesi terbuka: siapa pun yang punya kode ruang / QR lobi boleh ikut,
+ * walaupun beda kelas atau sekolah (kelas hanya ditampilkan sebagai keterangan asal).
+ */
 export default function JoinArenaScreen() {
   const router = useRouter();
   const params = useLocalSearchParams<{ code?: string }>();
   const { joinRoom } = useArena();
+  const { akun } = useAuth();
+  const kelas = akun?.kelas ?? null;
+  const nama = akun?.nama ?? '';
 
   const [code, setCode] = useState('');
-  const [name, setName] = useState('');
+  const [maskot, setMaskot] = useState<MaskotId>(() => pilihMaskotAcak());
   const [loading, setLoading] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
-  const [savedSession, setSavedSession] = useState<{ code: string; nickname: string } | null>(null);
+  const [savedSession, setSavedSession] = useState<SavedSession | null>(null);
 
   // Animasi shake saat error
   const [shakeAnim] = useState(new Animated.Value(0));
@@ -41,8 +55,8 @@ export default function JoinArenaScreen() {
     // Cek apakah ada sesi aktif sebelumnya untuk rejoin
     const saved = arenaService.loadSession();
     if (saved) {
-      setSavedSession({ code: saved.code, nickname: saved.nickname });
-      if (!name) setName(saved.nickname);
+      setSavedSession(saved);
+      if (saved.maskot) setMaskot(saved.maskot);
     }
   }, [params.code]);
 
@@ -69,30 +83,23 @@ export default function JoinArenaScreen() {
 
   const rawDigits = code.replace(/\s+/g, '');
   const isCodeValid = rawDigits.length === 6;
-  const isNameValid = name.trim().length >= 3 && name.trim().length <= 15;
-  const canSubmit = isCodeValid && isNameValid && !loading;
+  const canSubmit = isCodeValid && !loading;
 
-  const handleJoin = async (targetCode = code, targetName = name) => {
+  const handleJoin = async (targetCode = code, targetMaskot = maskot) => {
     const cleanCode = targetCode.replace(/\s+/g, '');
-    const cleanName = targetName.trim();
 
     if (cleanCode.length !== 6) {
-      setErrorMessage('Kode room harus terdiri dari 6 digit.');
+      setErrorMessage('Kode ruang harus terdiri dari 6 digit.');
       triggerShake();
       return;
     }
 
-    if (cleanName.length < 3 || cleanName.length > 15) {
-      setErrorMessage('Nama panggilan harus antara 3 - 15 karakter.');
-      triggerShake();
-      return;
-    }
 
     setLoading(true);
     setErrorMessage(null);
 
     try {
-      const res = await joinRoom(cleanCode, cleanName);
+      const res = await joinRoom(cleanCode, nama, { maskot: targetMaskot });
       if (res.ok) {
         if (res.room.mode === 'territory') {
           router.replace('/arena/territory/lobby' as any);
@@ -114,8 +121,7 @@ export default function JoinArenaScreen() {
   const handleResumeSession = () => {
     if (!savedSession) return;
     handleCodeChange(savedSession.code);
-    setName(savedSession.nickname);
-    handleJoin(savedSession.code, savedSession.nickname);
+    handleJoin(savedSession.code, savedSession.maskot ?? maskot);
   };
 
   return (
@@ -140,14 +146,19 @@ export default function JoinArenaScreen() {
           </Pressable>
         </View>
 
-        <View style={styles.content}>
+        <ScrollView
+          style={styles.scroll}
+          contentContainerStyle={styles.content}
+          keyboardShouldPersistTaps="handled"
+          showsVerticalScrollIndicator={false}
+        >
           {/* Banner Rejoin jika ada sesi sebelumnya */}
           {savedSession && (
             <View style={styles.resumeBanner}>
               <View style={styles.resumeInfo}>
-                <Ionicons name="refresh-circle-outline" size={20} color="#F59E0B" />
+                <Ionicons name="refresh-circle-outline" size={20} color={Colors.primary} />
                 <Text style={styles.resumeText}>
-                  Ada sesi aktif di room <Text style={styles.boldText}>{savedSession.code}</Text>
+                  Ada sesi aktif di ruang <Text style={styles.boldText}>{savedSession.code}</Text>
                 </Text>
               </View>
               <Pressable style={styles.resumeActionBtn} onPress={handleResumeSession}>
@@ -156,14 +167,10 @@ export default function JoinArenaScreen() {
             </View>
           )}
 
-          {/* Arena Icon */}
-          <View style={styles.logoBadge}>
-            <Text style={styles.logoLetter}>A</Text>
-          </View>
-
-          <Text style={styles.title}>ASALink Arena</Text>
+          <Text style={styles.eyebrow}>ASALink Arena</Text>
+          <Text style={styles.title}>Ikut sesi game</Text>
           <Text style={styles.subtitle}>
-            Masukkan kode yang tampil di smartboard kelas.
+            Masukkan kode ruang dari guru atau pindai QR di lobi. Sesi dari kelas lain juga bisa.
           </Text>
 
           {/* Error Message Inline */}
@@ -174,14 +181,14 @@ export default function JoinArenaScreen() {
                 { transform: [{ translateX: shakeAnim }] },
               ]}
             >
-              <Ionicons name="alert-circle" size={18} color="#EF4444" />
+              <Ionicons name="alert-circle" size={18} color="#EF6B7B" />
               <Text style={styles.errorText}>{errorMessage}</Text>
             </Animated.View>
           )}
 
           {/* Input Kode Room */}
           <View style={styles.fieldGroup}>
-            <Text style={styles.fieldLabel}>Kode room (6 digit)</Text>
+            <Text style={styles.fieldLabel}>Kode ruang (6 digit)</Text>
             <TextInput
               value={code}
               onChangeText={handleCodeChange}
@@ -196,22 +203,6 @@ export default function JoinArenaScreen() {
             />
           </View>
 
-          {/* Input Nama Panggilan */}
-          <View style={styles.fieldGroup}>
-            <Text style={styles.fieldLabel}>Nama panggilan</Text>
-            <TextInput
-              value={name}
-              onChangeText={(text) => {
-                setName(text);
-                setErrorMessage(null);
-              }}
-              placeholder="Contoh: Rara"
-              placeholderTextColor={Colors.arenaTextSecondary}
-              maxLength={15}
-              style={styles.nameInput}
-            />
-          </View>
-
           {/* Tombol Scan QR */}
           <Pressable
             style={({ pressed }) => [styles.qrButton, pressed && styles.pressed]}
@@ -220,11 +211,29 @@ export default function JoinArenaScreen() {
             <Ionicons
               name="qr-code-outline"
               size={18}
-              color={Colors.arenaTextPrimary}
+              color={Colors.primary}
             />
             <Text style={styles.qrButtonText}>Pindai QR di smartboard</Text>
           </Pressable>
-        </View>
+
+          {/* Identitas dari akun. Sesi terbuka untuk siapa pun yang punya kode/QR, beda kelas pun boleh. */}
+          <View style={styles.identity}>
+            <MaskotAvatar maskot={maskot} nama={nama} size={40} />
+            <View style={styles.identityBody}>
+              <Text style={styles.identityLabel}>Bermain sebagai</Text>
+              <Text style={styles.identityName}>{nama}</Text>
+              <Text style={styles.identityMeta}>
+                {kelas ? `${kelas.nama} · ${kelas.sekolah.nama}` : 'Tanpa kelas, tetap bisa ikut sesi ini'}
+              </Text>
+            </View>
+          </View>
+
+          {/* Maskot */}
+          <View style={styles.fieldGroup}>
+            <Text style={styles.fieldLabel}>Pilih maskotmu</Text>
+            <MaskotPicker value={maskot} onChange={setMaskot} />
+          </View>
+        </ScrollView>
 
         {/* Tombol Masuk Arena */}
         <Pressable
@@ -237,7 +246,7 @@ export default function JoinArenaScreen() {
           onPress={() => handleJoin()}
         >
           {loading ? (
-            <ActivityIndicator color="#FFFFFF" />
+            <ActivityIndicator color={Colors.onPrimary} />
           ) : (
             <Text style={styles.submitButtonText}>Masuk arena</Text>
           )}
@@ -271,17 +280,40 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     alignItems: 'center',
   },
-  content: {
+  scroll: {
     flex: 1,
-    justifyContent: 'center',
+  },
+  content: {
+    flexGrow: 1,
+    justifyContent: 'flex-start',
+    paddingTop: Spacing.xl,
+    paddingBottom: Spacing.lg,
+  },
+  logoWrap: {
+    alignSelf: 'center',
+    marginBottom: Spacing.lg,
+  },
+  eyebrow: {
+    color: Colors.primary,
+    fontFamily: Fonts.bodyBold,
+    fontSize: 11,
+    letterSpacing: 1.8,
+    textTransform: 'uppercase',
+    marginBottom: 6,
+  },
+  fieldHint: {
+    fontFamily: Fonts.body,
+    color: Colors.textMuted,
+    fontSize: 11,
+    marginTop: 6,
   },
   resumeBanner: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    backgroundColor: 'rgba(245, 158, 11, 0.12)',
+    backgroundColor: 'rgba(245, 158, 59, 0.12)',
     borderWidth: 1,
-    borderColor: 'rgba(245, 158, 11, 0.3)',
+    borderColor: 'rgba(245, 158, 59, 0.3)',
     borderRadius: Radius.lg,
     paddingVertical: 10,
     paddingHorizontal: 12,
@@ -294,75 +326,65 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   resumeText: {
-    color: '#FCD34D',
+    fontFamily: Fonts.body,
+    color: '#F7D774',
     fontSize: 12,
   },
   boldText: {
-    fontWeight: '800',
+    fontFamily: Fonts.bodyExtra,
   },
   resumeActionBtn: {
-    backgroundColor: '#F59E0B',
+    backgroundColor: '#F59E3B',
     paddingVertical: 4,
     paddingHorizontal: 10,
     borderRadius: Radius.sm,
   },
   resumeActionText: {
-    color: '#000000',
+    fontFamily: Fonts.bodyExtra,
+    color: Colors.onPrimary,
     fontSize: 11,
-    fontWeight: '800',
-  },
-  logoBadge: {
-    alignSelf: 'center',
-    width: 60,
-    height: 60,
-    borderRadius: Radius.lg,
-    backgroundColor: Colors.arenaAccentPurple,
-    justifyContent: 'center',
-    alignItems: 'center',
-    marginBottom: Spacing.lg,
-  },
-  logoLetter: {
-    color: '#FFFFFF',
-    fontSize: 28,
-    fontWeight: '900',
   },
   title: {
     color: Colors.arenaTextPrimary,
-    fontSize: 24,
-    fontWeight: '800',
-    textAlign: 'center',
+    fontSize: 34,
+    lineHeight: 36,
+    fontFamily: Fonts.display,
+    letterSpacing: -1,
   },
   subtitle: {
+    fontFamily: Fonts.body,
     color: Colors.arenaTextSecondary,
-    fontSize: 13,
-    textAlign: 'center',
-    marginTop: 6,
-    marginBottom: Spacing.lg,
+    fontSize: 14,
+    lineHeight: 20,
+    marginTop: 8,
+    marginBottom: Spacing.xl,
   },
   errorCard: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 8,
-    backgroundColor: 'rgba(239, 68, 68, 0.12)',
+    backgroundColor: 'rgba(239, 107, 123, 0.12)',
     borderWidth: 1,
-    borderColor: 'rgba(239, 68, 68, 0.3)',
+    borderColor: 'rgba(239, 107, 123, 0.3)',
     borderRadius: Radius.md,
     padding: Spacing.md,
     marginBottom: Spacing.md,
   },
   errorText: {
-    color: '#FCA5A5',
+    fontFamily: Fonts.bodySemi,
+    color: '#F5A3AE',
     fontSize: 12,
-    fontWeight: '600',
     flex: 1,
   },
   fieldGroup: {
     marginBottom: Spacing.lg,
   },
   fieldLabel: {
-    color: Colors.arenaTextSecondary,
-    fontSize: 12,
-    fontWeight: '600',
+    fontFamily: Fonts.bodyBold,
+    color: Colors.textMuted,
+    fontSize: 11,
+    letterSpacing: 1.4,
+    textTransform: 'uppercase',
     marginBottom: Spacing.sm,
   },
   codeInput: {
@@ -372,16 +394,17 @@ const styles = StyleSheet.create({
     borderRadius: Radius.lg,
     paddingVertical: Spacing.lg,
     paddingHorizontal: Spacing.lg,
-    color: '#FDBA74',
-    fontSize: 26,
-    fontWeight: '800',
-    letterSpacing: 4,
+    color: Colors.primary,
+    fontFamily: Fonts.display,
+    fontSize: 34,
+    letterSpacing: 6,
     textAlign: 'center',
   },
   inputErrorBorder: {
-    borderColor: '#EF4444',
+    borderColor: '#EF6B7B',
   },
   nameInput: {
+    fontFamily: Fonts.bodySemi,
     backgroundColor: Colors.arenaSurface,
     borderWidth: 1,
     borderColor: Colors.arenaBorder,
@@ -390,24 +413,20 @@ const styles = StyleSheet.create({
     paddingHorizontal: Spacing.lg,
     color: Colors.arenaTextPrimary,
     fontSize: 15,
-    fontWeight: '600',
   },
   qrButton: {
-    marginTop: Spacing.sm,
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'center',
     gap: Spacing.sm,
-    paddingVertical: 14,
-    borderRadius: Radius.lg,
-    borderWidth: 1,
-    borderColor: Colors.arenaBorder,
-    backgroundColor: 'rgba(255,255,255,0.03)',
+    alignSelf: 'flex-start',
+    paddingVertical: 4,
+    marginTop: -Spacing.sm,
+    marginBottom: Spacing.xl,
   },
   qrButtonText: {
-    color: Colors.arenaTextPrimary,
-    fontSize: 13,
-    fontWeight: '600',
+    fontFamily: Fonts.bodyBold,
+    color: Colors.primary,
+    fontSize: 14,
   },
   pressed: {
     opacity: 0.85,
@@ -417,6 +436,8 @@ const styles = StyleSheet.create({
     borderRadius: Radius.lg,
     paddingVertical: 16,
     alignItems: 'center',
+    borderBottomWidth: 4,
+    borderBottomColor: 'rgba(0,0,0,0.18)',
   },
   submitButtonDisabled: {
     opacity: 0.4,
@@ -425,8 +446,38 @@ const styles = StyleSheet.create({
     backgroundColor: Colors.orangePressed,
   },
   submitButtonText: {
-    color: '#FFFFFF',
+    fontFamily: Fonts.bodyExtra,
+    color: Colors.onPrimary,
     fontSize: 16,
-    fontWeight: '800',
+  },
+  identity: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: Spacing.md,
+    marginBottom: Spacing.xl,
+    paddingVertical: Spacing.md,
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderColor: Colors.borderStrong,
+  },
+  identityBody: {
+    flex: 1,
+  },
+  identityLabel: {
+    fontFamily: Fonts.bodyBold,
+    fontSize: 10,
+    letterSpacing: 1.4,
+    textTransform: 'uppercase',
+    color: Colors.textMuted,
+  },
+  identityName: {
+    fontFamily: Fonts.bodyBold,
+    fontSize: 16,
+    color: Colors.textPrimary,
+  },
+  identityMeta: {
+    fontFamily: Fonts.body,
+    fontSize: 13,
+    color: Colors.textSecondary,
   },
 });
