@@ -1,6 +1,7 @@
 import React from 'react';
-import { View, Text, StyleSheet } from 'react-native';
-import { Ionicons } from '@expo/vector-icons';
+import { StyleSheet, Text, View } from 'react-native';
+import { Petak } from '../../components/ui/Petak';
+import { Colors, Fonts, Palette } from '../../constants/theme';
 import { Team } from '../../types/territory';
 
 interface TeamTurnBannerProps {
@@ -10,6 +11,7 @@ interface TeamTurnBannerProps {
   isCaptain?: boolean;
 }
 
+/** Baris giliran: musim tanam ke berapa + tim yang sedang menanam. */
 export const TeamTurnBanner: React.FC<TeamTurnBannerProps> = ({
   currentTeam,
   season,
@@ -18,29 +20,16 @@ export const TeamTurnBanner: React.FC<TeamTurnBannerProps> = ({
 }) => {
   return (
     <View style={styles.container}>
-      <View style={styles.seasonBadge}>
-        <Text style={styles.seasonText}>
-          Musim tanam {season} / {totalSeasons}
+      <Petak color={currentTeam.color} radius={12} depth={4} style={styles.tile}>
+        <Text style={styles.tileLetter}>{currentTeam.id}</Text>
+      </Petak>
+      <View style={styles.body}>
+        <Text style={styles.eyebrow}>
+          Musim {season}/{totalSeasons}{isCaptain ? ' · kamu kapten' : ''}
         </Text>
-      </View>
-
-      <View style={[styles.bannerCard, { borderLeftColor: currentTeam.color }]}>
-        <View style={styles.leftRow}>
-          <View style={[styles.teamDot, { backgroundColor: currentTeam.color }]} />
-          <View>
-            <Text style={styles.titleLabel}>Giliran Menanam</Text>
-            <Text style={[styles.teamName, { color: currentTeam.color }]}>
-              {currentTeam.name}
-            </Text>
-          </View>
-        </View>
-
-        {isCaptain && (
-          <View style={styles.captainChip}>
-            <Ionicons name="ribbon" size={14} color="#FDE047" />
-            <Text style={styles.captainText}>Kapten</Text>
-          </View>
-        )}
+        <Text style={styles.team} numberOfLines={1}>
+          Giliran {currentTeam.name.replace(/^Tim /, '')}
+        </Text>
       </View>
     </View>
   );
@@ -48,73 +37,47 @@ export const TeamTurnBanner: React.FC<TeamTurnBannerProps> = ({
 
 const styles = StyleSheet.create({
   container: {
-    width: '100%',
-    paddingHorizontal: 20,
-    marginTop: 8,
-    marginBottom: 6,
-  },
-  seasonBadge: {
-    alignSelf: 'center',
-    backgroundColor: '#1E293B',
-    paddingHorizontal: 12,
-    paddingVertical: 4,
-    borderRadius: 12,
-    marginBottom: 8,
-  },
-  seasonText: {
-    color: '#94A3B8',
-    fontSize: 12,
-    fontWeight: '700',
-  },
-  bannerCard: {
-    backgroundColor: '#1E264A',
-    borderRadius: 12,
-    paddingVertical: 10,
-    paddingHorizontal: 14,
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'space-between',
-    borderLeftWidth: 4,
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.25,
-    shadowRadius: 4,
-    elevation: 3,
+    gap: 12,
   },
-  leftRow: {
-    flexDirection: 'row',
+  tile: {
+    width: 44,
+    height: 46,
     alignItems: 'center',
+    justifyContent: 'center',
   },
-  teamDot: {
-    width: 12,
-    height: 12,
-    borderRadius: 6,
-    marginRight: 10,
+  tileLetter: {
+    fontFamily: Fonts.display,
+    fontSize: 22,
+    color: Palette.ink,
   },
-  titleLabel: {
-    color: '#94A3B8',
+  body: {
+    flex: 1,
+  },
+  eyebrow: {
+    fontFamily: Fonts.bodyBold,
     fontSize: 11,
-    fontWeight: '600',
+    letterSpacing: 1.2,
     textTransform: 'uppercase',
+    color: Colors.primary,
   },
-  teamName: {
-    fontSize: 15,
-    fontWeight: '800',
+  team: {
+    fontFamily: Fonts.display,
+    fontSize: 22,
+    letterSpacing: -0.6,
+    color: Colors.textPrimary,
   },
-  captainChip: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: 'rgba(234, 179, 8, 0.2)',
+  captain: {
+    borderWidth: 1,
+    borderColor: Palette.tileBarn,
+    borderRadius: 8,
     paddingHorizontal: 8,
     paddingVertical: 4,
-    borderRadius: 8,
-    borderWidth: 1,
-    borderColor: '#EAB308',
   },
   captainText: {
-    color: '#FDE047',
+    fontFamily: Fonts.bodyBold,
     fontSize: 11,
-    fontWeight: '800',
-    marginLeft: 4,
+    color: Palette.tileBarn,
   },
 });

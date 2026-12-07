@@ -1,15 +1,11 @@
-import React from 'react';
-import { StatusBar } from 'expo-status-bar';
-import { SafeAreaView } from 'react-native-safe-area-context';
-import {
-  View,
-  Text,
-  StyleSheet,
-  TouchableOpacity,
-  ScrollView,
-} from 'react-native';
 import { useRouter } from 'expo-router';
-import { Ionicons } from '@expo/vector-icons';
+import { StatusBar } from 'expo-status-bar';
+import React from 'react';
+import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
+import { Petak } from '../../../src/components/ui/Petak';
+import { Eyebrow } from '../../../src/components/ui/Typo';
+import { Colors, Fonts, Palette, Radius, Spacing } from '../../../src/constants/theme';
 import { useTerritory } from '../../../src/context/TerritoryContext';
 import { TeamScoreList } from '../../../src/features/territory/TeamScoreList';
 
@@ -19,7 +15,6 @@ export default function TerritoryRevealScreen() {
 
   const handleNext = () => {
     proceedToNextTurn();
-    // Jika musim tanam belum selesai, lanjut ke giliran berikutnya
     if (turn.season >= turn.totalSeasons) {
       router.replace('/arena/territory/finish');
     } else {
@@ -28,51 +23,47 @@ export default function TerritoryRevealScreen() {
   };
 
   const isCorrect = lastResult?.correct ?? false;
-  const targetTile = lastResult?.tile;
+  const nilai = lastResult?.tile?.value ?? 0;
 
   return (
     <SafeAreaView style={styles.safeArea}>
       <StatusBar style="light" />
-      <ScrollView contentContainerStyle={styles.scrollContent}>
-        {/* Banner Status Hasil */}
-        <View style={[styles.resultBanner, isCorrect ? styles.bannerCorrect : styles.bannerWrong]}>
-          <Ionicons
-            name={isCorrect ? 'checkmark-circle' : 'close-circle'}
-            size={48}
-            color={isCorrect ? '#34D399' : '#EF4444'}
-          />
-          <Text style={styles.resultTitle}>
-            {isCorrect ? '🎉 Petak Berhasil Direbut!' : '❌ Jawaban Kurang Tepat!'}
-          </Text>
-          <Text style={styles.resultSubtitle}>
-            {isCorrect
-              ? `Selamat! Tim kamu mendapatkan tambahan +${targetTile?.value || 300} poin panen.`
-              : 'Petak sawah tetap kosong dan belum bisa diklaim oleh tim.'}
-          </Text>
-        </View>
+      <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
+        <Eyebrow style={styles.eyebrow}>
+          Musim {turn.season} dari {turn.totalSeasons}
+        </Eyebrow>
 
-        {/* Pembahasan Soal */}
-        {lastResult && (
-          <View style={styles.explanationCard}>
-            <View style={styles.explanationHeader}>
-              <Ionicons name="school-outline" size={16} color="#60A5FA" />
-              <Text style={styles.explanationLabel}>Kunci & Pembahasan Singkat:</Text>
-            </View>
-            <Text style={styles.correctKeyText}>
-              Jawaban Benar: Opsi <Text style={styles.boldText}>{lastResult.correctKey}</Text>
-            </Text>
-            <Text style={styles.explanationBody}>{lastResult.explanation}</Text>
+        <Petak color={isCorrect ? Palette.tileC : Palette.danger} radius={22} depth={6} style={styles.verdict}>
+          <Text style={styles.verdictTitle}>{isCorrect ? 'Petak direbut.' : 'Belum tepat.'}</Text>
+          <View style={styles.verdictRow}>
+            <Text style={styles.verdictPoints}>+{isCorrect ? nilai : 0}</Text>
+            <Text style={styles.verdictMeta}>{isCorrect ? 'poin panen\nuntuk timmu' : 'petak tetap\nkosong'}</Text>
           </View>
-        )}
+        </Petak>
 
-        {/* Hasil Panen Sementara */}
+        {lastResult ? (
+          <>
+            <View style={styles.block}>
+              <Text style={styles.blockLabel}>Kunci jawaban</Text>
+              <Text style={styles.keyText}>Opsi {lastResult.correctKey}</Text>
+            </View>
+            <View style={styles.explain}>
+              <Text style={styles.blockLabel}>Pembahasan</Text>
+              <Text style={styles.explainText}>{lastResult.explanation}</Text>
+            </View>
+          </>
+        ) : null}
+
         <TeamScoreList teams={teams} myTeamId={myTeamId} />
-
-        {/* Tombol Lanjut */}
-        <TouchableOpacity style={styles.nextButton} onPress={handleNext}>
-          <Text style={styles.nextButtonText}>Lanjut ke Giliran Berikutnya 🌾</Text>
-        </TouchableOpacity>
       </ScrollView>
+
+      <View style={styles.footer}>
+        <Pressable style={({ pressed }) => [styles.nextButton, pressed && styles.pressed]} onPress={handleNext}>
+          <Text style={styles.nextButtonText}>
+            {turn.season >= turn.totalSeasons ? 'Lihat hasil akhir' : 'Giliran berikutnya'}
+          </Text>
+        </Pressable>
+      </View>
     </SafeAreaView>
   );
 }
@@ -80,93 +71,91 @@ export default function TerritoryRevealScreen() {
 const styles = StyleSheet.create({
   safeArea: {
     flex: 1,
-    backgroundColor: '#0B0F26',
+    backgroundColor: Colors.arenaBg,
   },
-  scrollContent: {
-    padding: 16,
-    paddingBottom: 40,
-    alignItems: 'center',
+  content: {
+    paddingHorizontal: Spacing.xl,
+    paddingTop: Spacing.lg,
+    paddingBottom: Spacing.xxl,
+    gap: Spacing.xl,
   },
-  resultBanner: {
-    width: '100%',
-    borderRadius: 16,
-    padding: 20,
-    alignItems: 'center',
-    marginVertical: 12,
-    borderWidth: 2,
+  eyebrow: {
+    color: Colors.textMuted,
   },
-  bannerCorrect: {
-    backgroundColor: 'rgba(16, 185, 129, 0.15)',
-    borderColor: '#10B981',
+  verdict: {
+    padding: Spacing.xl,
+    gap: Spacing.sm,
   },
-  bannerWrong: {
-    backgroundColor: 'rgba(239, 68, 68, 0.15)',
-    borderColor: '#EF4444',
+  verdictTitle: {
+    fontFamily: Fonts.display,
+    fontSize: 34,
+    letterSpacing: -1,
+    color: Palette.ink,
   },
-  resultTitle: {
-    color: '#F8FAFC',
-    fontSize: 20,
-    fontWeight: '900',
-    marginTop: 10,
-    marginBottom: 6,
-  },
-  resultSubtitle: {
-    color: '#CBD5E1',
-    fontSize: 13,
-    textAlign: 'center',
-    lineHeight: 18,
-  },
-  explanationCard: {
-    width: '100%',
-    backgroundColor: '#151B38',
-    borderRadius: 14,
-    padding: 14,
-    borderWidth: 1,
-    borderColor: '#28315A',
-    marginBottom: 10,
-  },
-  explanationHeader: {
+  verdictRow: {
     flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-    marginBottom: 6,
+    alignItems: 'flex-end',
+    gap: Spacing.sm,
   },
-  explanationLabel: {
-    color: '#60A5FA',
-    fontSize: 12,
-    fontWeight: '700',
+  verdictPoints: {
+    fontFamily: Fonts.display,
+    fontSize: 54,
+    lineHeight: 56,
+    letterSpacing: -2,
+    color: Palette.ink,
   },
-  correctKeyText: {
-    color: '#FDE047',
-    fontSize: 14,
-    fontWeight: '800',
-    marginBottom: 4,
-  },
-  boldText: {
-    color: '#FFFFFF',
-    fontWeight: '900',
-  },
-  explanationBody: {
-    color: '#94A3B8',
+  verdictMeta: {
+    paddingBottom: 8,
+    fontFamily: Fonts.bodyBold,
     fontSize: 13,
-    lineHeight: 18,
+    lineHeight: 17,
+    color: 'rgba(18, 15, 43, 0.7)',
+  },
+  block: {
+    gap: 4,
+  },
+  blockLabel: {
+    fontFamily: Fonts.bodyBold,
+    fontSize: 11,
+    letterSpacing: 1.4,
+    textTransform: 'uppercase',
+    color: Colors.textMuted,
+  },
+  keyText: {
+    fontFamily: Fonts.display,
+    fontSize: 22,
+    color: Colors.textPrimary,
+  },
+  explain: {
+    gap: Spacing.sm,
+    paddingLeft: Spacing.md,
+    borderLeftWidth: 3,
+    borderLeftColor: Colors.primary,
+  },
+  explainText: {
+    fontFamily: Fonts.bodyMedium,
+    fontSize: 15,
+    lineHeight: 22,
+    color: Colors.textPrimary,
+  },
+  footer: {
+    paddingHorizontal: Spacing.xl,
+    paddingBottom: Spacing.lg,
   },
   nextButton: {
-    width: '100%',
-    backgroundColor: '#2B5BF5',
-    paddingVertical: 14,
-    borderRadius: 14,
+    backgroundColor: Colors.primary,
+    borderRadius: Radius.lg,
+    paddingVertical: 16,
     alignItems: 'center',
-    marginTop: 16,
-    shadowColor: '#2B5BF5',
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.3,
-    shadowRadius: 8,
-    elevation: 4,
+    borderBottomWidth: 4,
+    borderBottomColor: 'rgba(0,0,0,0.18)',
+  },
+  pressed: {
+    transform: [{ translateY: 2 }],
   },
   nextButtonText: {
-    color: '#FFFFFF',
-    fontSize: 15,
-    fontWeight: '900',
+    fontFamily: Fonts.bodyExtra,
+    fontSize: 16,
+    color: Colors.onPrimary,
   },
 });

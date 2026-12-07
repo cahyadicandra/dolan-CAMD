@@ -1,6 +1,7 @@
 import React from 'react';
-import { View, StyleSheet, useWindowDimensions } from 'react-native';
-import { Tile, Team, TeamId } from '../../types/territory';
+import { StyleSheet, useWindowDimensions, View } from 'react-native';
+import { Palette } from '../../constants/theme';
+import { Team, TeamId, Tile } from '../../types/territory';
 import { SIZE } from './grid';
 import { GridTile } from './GridTile';
 
@@ -13,6 +14,9 @@ interface TerritoryGridProps {
   compact?: boolean;
 }
 
+const PADDING = 8;
+
+/** Papan 5×5 Rebut Sawah, sama dengan `.territory-board` di smartboard. */
 export const TerritoryGrid: React.FC<TerritoryGridProps> = ({
   grid,
   teams,
@@ -22,48 +26,36 @@ export const TerritoryGrid: React.FC<TerritoryGridProps> = ({
   compact = false,
 }) => {
   const { width } = useWindowDimensions();
+  const boardWidth = Math.min(width - 40, compact ? 300 : 380);
+  const tileSize = (boardWidth - PADDING * 2) / SIZE;
 
-  // Hitung ukuran petak proporsional
-  const containerPadding = compact ? 20 : 32;
-  const boardWidth = Math.min(width - containerPadding, compact ? 280 : 360);
-  const tileSize = (boardWidth - 5 * 6) / SIZE;
-
-  // Petakan warna tim
   const teamColors: Record<TeamId, string> = {
-    A: '#8B5CF6',
-    B: '#F97316',
-    C: '#06B6D4',
-    D: '#EC4899',
+    A: Palette.tileA,
+    B: Palette.tileB,
+    C: Palette.tileC,
+    D: Palette.tileD,
   };
+  teams?.forEach((t) => {
+    teamColors[t.id] = t.color;
+  });
 
-  if (teams) {
-    teams.forEach((t) => {
-      teamColors[t.id] = t.color;
-    });
-  }
-
-  // Buat set untuk pencarian cepat petak bertunas
   const sproutKeySet = new Set(selectable.map((t) => `${t.row},${t.col}`));
 
   return (
-    <View style={[styles.boardWrapper, compact && styles.boardCompact]}>
-      <View style={[styles.boardContainer, { width: boardWidth, height: boardWidth }]}>
+    <View style={styles.wrapper}>
+      <View style={[styles.board, { width: boardWidth, height: boardWidth }]}>
         {Array.from({ length: SIZE }).map((_, r) => (
-          <View key={`row-${r}`} style={styles.gridRow}>
+          <View key={`row-${r}`} style={styles.row}>
             {Array.from({ length: SIZE }).map((_, c) => {
               const tile = grid.find((t) => t.row === r && t.col === c);
               if (!tile) return null;
-
-              const isSprout = sproutKeySet.has(`${r},${c}`);
-              const isSelected = selectedTile?.row === r && selectedTile?.col === c;
-
               return (
                 <GridTile
                   key={`tile-${r}-${c}`}
                   tile={tile}
                   size={tileSize}
-                  isSprout={isSprout}
-                  isSelected={isSelected}
+                  isSprout={sproutKeySet.has(`${r},${c}`)}
+                  isSelected={selectedTile?.row === r && selectedTile?.col === c}
                   teamColors={teamColors}
                   onPress={() => onSelectTile?.(tile)}
                 />
@@ -77,29 +69,17 @@ export const TerritoryGrid: React.FC<TerritoryGridProps> = ({
 };
 
 const styles = StyleSheet.create({
-  boardWrapper: {
+  wrapper: {
     alignItems: 'center',
-    justifyContent: 'center',
-    marginVertical: 12,
   },
-  boardCompact: {
-    marginVertical: 4,
+  board: {
+    padding: PADDING,
+    borderRadius: 20,
+    backgroundColor: '#2A2350',
+    borderWidth: 1,
+    borderColor: 'rgba(255, 255, 255, 0.1)',
   },
-  boardContainer: {
-    backgroundColor: '#27190F', // Tekstur bingkai kayu cokelat tua
-    padding: 6,
-    borderRadius: 16,
-    borderWidth: 3,
-    borderColor: '#4A2F1D',
-    justifyContent: 'center',
-    alignItems: 'center',
-    shadowColor: '#000000',
-    shadowOffset: { width: 0, height: 6 },
-    shadowOpacity: 0.4,
-    shadowRadius: 10,
-    elevation: 8,
-  },
-  gridRow: {
+  row: {
     flexDirection: 'row',
   },
 });

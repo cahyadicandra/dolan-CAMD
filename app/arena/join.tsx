@@ -1,35 +1,127 @@
-import { Ionicons } from '@expo/vector-icons';
-import { useRouter } from 'expo-router';
-import { StatusBar } from 'expo-status-bar';
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
-  Alert,
+  ActivityIndicator,
+  Animated,
   KeyboardAvoidingView,
   Platform,
   Pressable,
+  ScrollView,
   StyleSheet,
   Text,
   TextInput,
   View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { Colors, Radius, Spacing } from '../../src/constants/theme';
+import { useLocalSearchParams, useRouter } from 'expo-router';
+import { StatusBar } from 'expo-status-bar';
+import { Ionicons } from '@expo/vector-icons';
+import { MaskotPicker } from '../../src/components/ui/MaskotPicker';
+import { Colors, Fonts, Radius, Spacing } from '../../src/constants/theme';
 import { useArena } from '../../src/context/ArenaContext';
+import { MaskotAvatar } from '../../src/components/ui/MaskotAvatar';
+import { useAuth } from '../../src/context/AuthContext';
+import { arenaService, type SavedSession } from '../../src/services/arenaService';
+import type { MaskotId } from '../../src/types/api';
+import { pilihMaskotAcak } from '../../src/utils/maskot';
 
+/**
+ * Gabung sesi: `POST /sesi/join { kodeRuang, maskot }` dengan token akun siswa (usulan v0.8).
+ * Nama diambil dari akun. Sesi terbuka: siapa pun yang punya kode ruang / QR lobi boleh ikut,
+ * walaupun beda kelas atau sekolah (kelas hanya ditampilkan sebagai keterangan asal).
+ */
 export default function JoinArenaScreen() {
   const router = useRouter();
-  const { roomCode: defaultCode, nickname: defaultName, joinArena } = useArena();
+  const params = useLocalSearchParams<{ code?: string }>();
+  const { joinRoom } = useArena();
+  const { akun } = useAuth();
+  const kelas = akun?.kelas ?? null;
+  const nama = akun?.nama ?? '';
 
-  const [code, setCode] = useState(defaultCode);
-  const [name, setName] = useState(defaultName);
+  const [code, setCode] = useState('');
+  const [maskot, setMaskot] = useState<MaskotId>(() => pilihMaskotAcak());
+  const [loading, setLoading] = useState(false);
+  const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const [savedSession, setSavedSession] = useState<SavedSession | null>(null);
 
-  const handleJoin = () => {
-    if (!code.trim()) {
-      Alert.alert('Kode room kosong', 'Masukkan kode room yang tampil di smartboard.');
+  // Animasi shake saat error
+  const [shakeAnim] = useState(new Animated.Value(0));
+
+  useEffect(() => {
+    // Cek param URL atau deep link
+    if (params.code) {
+      handleCodeChange(params.code);
+    }
+
+    // Cek apakah ada sesi aktif sebelumnya untuk rejoin
+    const saved = arenaService.loadSession();
+    if (saved) {
+      setSavedSession(saved);
+      if (saved.maskot) setMaskot(saved.maskot);
+    }
+  }, [params.code]);
+
+  const triggerShake = () => {
+    Animated.sequence([
+      Animated.timing(shakeAnim, { toValue: 10, duration: 60, useNativeDriver: true }),
+      Animated.timing(shakeAnim, { toValue: -10, duration: 60, useNativeDriver: true }),
+      Animated.timing(shakeAnim, { toValue: 10, duration: 60, useNativeDriver: true }),
+      Animated.timing(shakeAnim, { toValue: 0, duration: 60, useNativeDriver: true }),
+    ]).start();
+  };
+
+  const handleCodeChange = (text: string) => {
+    setErrorMessage(null);
+    // Hanya ambil angka
+    const digitsOnly = text.replace(/\D/g, '').slice(0, 6);
+    // Format 482 913
+    if (digitsOnly.length > 3) {
+      setCode(`${digitsOnly.slice(0, 3)} ${digitsOnly.slice(3)}`);
+    } else {
+      setCode(digitsOnly);
+    }
+  };
+
+  const rawDigits = code.replace(/\s+/g, '');
+  const isCodeValid = rawDigits.length === 6;
+  const canSubmit = isCodeValid && !loading;
+
+  const handleJoin = async (targetCode = code, targetMaskot = maskot) => {
+    const cleanCode = targetCode.replace(/\s+/g, '');
+
+    if (cleanCode.length !== 6) {
+      setErrorMessage('Kode ruang harus terdiri dari 6 digit.');
+      triggerShake();
       return;
     }
-    joinArena(code, name);
-    router.push('/arena/play');
+
+
+    setLoading(true);
+    setErrorMessage(null);
+
+    try {
+      const res = await joinRoom(cleanCode, nama, { maskot: targetMaskot });
+      if (res.ok) {
+        if (res.room.mode === 'territory') {
+          router.replace('/arena/territory/lobby' as any);
+        } else {
+          router.replace('/arena/lobby' as any);
+        }
+      } else {
+        setErrorMessage(res.reason || 'Gagal masuk room. Coba beberapa saat lagi.');
+        triggerShake();
+      }
+    } catch (err: any) {
+      setErrorMessage(err.message || 'Terjadi kesalahan koneksi.');
+      triggerShake();
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleResumeSession = () => {
+    if (!savedSession) return;
+    handleCodeChange(savedSession.code);
+    handleJoin(savedSession.code, savedSession.maskot ?? maskot);
   };
 
   return (
@@ -54,71 +146,110 @@ export default function JoinArenaScreen() {
           </Pressable>
         </View>
 
-        <View style={styles.content}>
-          {/* Arena Icon */}
-          <View style={styles.logoBadge}>
-            <Text style={styles.logoLetter}>A</Text>
-          </View>
+        <ScrollView
+          style={styles.scroll}
+          contentContainerStyle={styles.content}
+          keyboardShouldPersistTaps="handled"
+          showsVerticalScrollIndicator={false}
+        >
+          {/* Banner Rejoin jika ada sesi sebelumnya */}
+          {savedSession && (
+            <View style={styles.resumeBanner}>
+              <View style={styles.resumeInfo}>
+                <Ionicons name="refresh-circle-outline" size={20} color={Colors.primary} />
+                <Text style={styles.resumeText}>
+                  Ada sesi aktif di ruang <Text style={styles.boldText}>{savedSession.code}</Text>
+                </Text>
+              </View>
+              <Pressable style={styles.resumeActionBtn} onPress={handleResumeSession}>
+                <Text style={styles.resumeActionText}>Lanjutkan</Text>
+              </Pressable>
+            </View>
+          )}
 
-          <Text style={styles.title}>ASALink Arena</Text>
+          <Text style={styles.eyebrow}>ASALink Arena</Text>
+          <Text style={styles.title}>Ikut sesi game</Text>
           <Text style={styles.subtitle}>
-            Masukkan kode yang tampil di smartboard kelas.
+            Masukkan kode ruang dari guru atau pindai QR di lobi. Sesi dari kelas lain juga bisa.
           </Text>
 
-          {/* Kode Room */}
+          {/* Error Message Inline */}
+          {errorMessage && (
+            <Animated.View
+              style={[
+                styles.errorCard,
+                { transform: [{ translateX: shakeAnim }] },
+              ]}
+            >
+              <Ionicons name="alert-circle" size={18} color="#EF6B7B" />
+              <Text style={styles.errorText}>{errorMessage}</Text>
+            </Animated.View>
+          )}
+
+          {/* Input Kode Room */}
           <View style={styles.fieldGroup}>
-            <Text style={styles.fieldLabel}>Kode room</Text>
+            <Text style={styles.fieldLabel}>Kode ruang (6 digit)</Text>
             <TextInput
               value={code}
-              onChangeText={setCode}
+              onChangeText={handleCodeChange}
               placeholder="482 913"
               placeholderTextColor={Colors.arenaTextSecondary}
               keyboardType="number-pad"
-              maxLength={8}
-              style={styles.codeInput}
+              maxLength={7}
+              style={[
+                styles.codeInput,
+                errorMessage && styles.inputErrorBorder,
+              ]}
             />
           </View>
 
-          {/* Nama Panggilan */}
-          <View style={styles.fieldGroup}>
-            <Text style={styles.fieldLabel}>Nama panggilan</Text>
-            <TextInput
-              value={name}
-              onChangeText={setName}
-              placeholder="Contoh: Rara"
-              placeholderTextColor={Colors.arenaTextSecondary}
-              style={styles.nameInput}
-            />
-          </View>
-
-          {/* Scan QR */}
+          {/* Tombol Scan QR */}
           <Pressable
             style={({ pressed }) => [styles.qrButton, pressed && styles.pressed]}
-            onPress={() =>
-              Alert.alert(
-                'Pindai QR',
-                'Integrasi kamera QR (expo-camera) siap dihubungkan di sini.'
-              )
-            }
+            onPress={() => router.push('/arena/scan' as any)}
           >
             <Ionicons
               name="qr-code-outline"
               size={18}
-              color={Colors.arenaTextPrimary}
+              color={Colors.primary}
             />
             <Text style={styles.qrButtonText}>Pindai QR di smartboard</Text>
           </Pressable>
-        </View>
 
-        {/* Bottom CTA */}
+          {/* Identitas dari akun. Sesi terbuka untuk siapa pun yang punya kode/QR, beda kelas pun boleh. */}
+          <View style={styles.identity}>
+            <MaskotAvatar maskot={maskot} nama={nama} size={40} />
+            <View style={styles.identityBody}>
+              <Text style={styles.identityLabel}>Bermain sebagai</Text>
+              <Text style={styles.identityName}>{nama}</Text>
+              <Text style={styles.identityMeta}>
+                {kelas ? `${kelas.nama} · ${kelas.sekolah.nama}` : 'Tanpa kelas, tetap bisa ikut sesi ini'}
+              </Text>
+            </View>
+          </View>
+
+          {/* Maskot */}
+          <View style={styles.fieldGroup}>
+            <Text style={styles.fieldLabel}>Pilih maskotmu</Text>
+            <MaskotPicker value={maskot} onChange={setMaskot} />
+          </View>
+        </ScrollView>
+
+        {/* Tombol Masuk Arena */}
         <Pressable
+          disabled={!canSubmit}
           style={({ pressed }) => [
             styles.submitButton,
-            pressed && styles.submitButtonPressed,
+            !canSubmit && styles.submitButtonDisabled,
+            pressed && canSubmit && styles.submitButtonPressed,
           ]}
-          onPress={handleJoin}
+          onPress={() => handleJoin()}
         >
-          <Text style={styles.submitButtonText}>Masuk arena</Text>
+          {loading ? (
+            <ActivityIndicator color={Colors.onPrimary} />
+          ) : (
+            <Text style={styles.submitButtonText}>Masuk arena</Text>
+          )}
         </Pressable>
       </KeyboardAvoidingView>
     </SafeAreaView>
@@ -149,45 +280,111 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     alignItems: 'center',
   },
-  content: {
+  scroll: {
     flex: 1,
-    justifyContent: 'center',
   },
-  logoBadge: {
+  content: {
+    flexGrow: 1,
+    justifyContent: 'flex-start',
+    paddingTop: Spacing.xl,
+    paddingBottom: Spacing.lg,
+  },
+  logoWrap: {
     alignSelf: 'center',
-    width: 60,
-    height: 60,
-    borderRadius: Radius.lg,
-    backgroundColor: Colors.arenaAccentPurple,
-    justifyContent: 'center',
-    alignItems: 'center',
     marginBottom: Spacing.lg,
   },
-  logoLetter: {
-    color: '#FFFFFF',
-    fontSize: 28,
-    fontWeight: '900',
+  eyebrow: {
+    color: Colors.primary,
+    fontFamily: Fonts.bodyBold,
+    fontSize: 11,
+    letterSpacing: 1.8,
+    textTransform: 'uppercase',
+    marginBottom: 6,
+  },
+  fieldHint: {
+    fontFamily: Fonts.body,
+    color: Colors.textMuted,
+    fontSize: 11,
+    marginTop: 6,
+  },
+  resumeBanner: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    backgroundColor: 'rgba(245, 158, 59, 0.12)',
+    borderWidth: 1,
+    borderColor: 'rgba(245, 158, 59, 0.3)',
+    borderRadius: Radius.lg,
+    paddingVertical: 10,
+    paddingHorizontal: 12,
+    marginBottom: Spacing.md,
+  },
+  resumeInfo: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    flex: 1,
+  },
+  resumeText: {
+    fontFamily: Fonts.body,
+    color: '#F7D774',
+    fontSize: 12,
+  },
+  boldText: {
+    fontFamily: Fonts.bodyExtra,
+  },
+  resumeActionBtn: {
+    backgroundColor: '#F59E3B',
+    paddingVertical: 4,
+    paddingHorizontal: 10,
+    borderRadius: Radius.sm,
+  },
+  resumeActionText: {
+    fontFamily: Fonts.bodyExtra,
+    color: Colors.onPrimary,
+    fontSize: 11,
   },
   title: {
     color: Colors.arenaTextPrimary,
-    fontSize: 24,
-    fontWeight: '800',
-    textAlign: 'center',
+    fontSize: 34,
+    lineHeight: 36,
+    fontFamily: Fonts.display,
+    letterSpacing: -1,
   },
   subtitle: {
+    fontFamily: Fonts.body,
     color: Colors.arenaTextSecondary,
-    fontSize: 13,
-    textAlign: 'center',
-    marginTop: 6,
-    marginBottom: Spacing.xxxl,
+    fontSize: 14,
+    lineHeight: 20,
+    marginTop: 8,
+    marginBottom: Spacing.xl,
+  },
+  errorCard: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    backgroundColor: 'rgba(239, 107, 123, 0.12)',
+    borderWidth: 1,
+    borderColor: 'rgba(239, 107, 123, 0.3)',
+    borderRadius: Radius.md,
+    padding: Spacing.md,
+    marginBottom: Spacing.md,
+  },
+  errorText: {
+    fontFamily: Fonts.bodySemi,
+    color: '#F5A3AE',
+    fontSize: 12,
+    flex: 1,
   },
   fieldGroup: {
     marginBottom: Spacing.lg,
   },
   fieldLabel: {
-    color: Colors.arenaTextSecondary,
-    fontSize: 12,
-    fontWeight: '600',
+    fontFamily: Fonts.bodyBold,
+    color: Colors.textMuted,
+    fontSize: 11,
+    letterSpacing: 1.4,
+    textTransform: 'uppercase',
     marginBottom: Spacing.sm,
   },
   codeInput: {
@@ -197,13 +394,17 @@ const styles = StyleSheet.create({
     borderRadius: Radius.lg,
     paddingVertical: Spacing.lg,
     paddingHorizontal: Spacing.lg,
-    color: '#FDBA74',
-    fontSize: 26,
-    fontWeight: '800',
-    letterSpacing: 4,
+    color: Colors.primary,
+    fontFamily: Fonts.display,
+    fontSize: 34,
+    letterSpacing: 6,
     textAlign: 'center',
   },
+  inputErrorBorder: {
+    borderColor: '#EF6B7B',
+  },
   nameInput: {
+    fontFamily: Fonts.bodySemi,
     backgroundColor: Colors.arenaSurface,
     borderWidth: 1,
     borderColor: Colors.arenaBorder,
@@ -212,24 +413,20 @@ const styles = StyleSheet.create({
     paddingHorizontal: Spacing.lg,
     color: Colors.arenaTextPrimary,
     fontSize: 15,
-    fontWeight: '600',
   },
   qrButton: {
-    marginTop: Spacing.sm,
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'center',
     gap: Spacing.sm,
-    paddingVertical: 14,
-    borderRadius: Radius.lg,
-    borderWidth: 1,
-    borderColor: Colors.arenaBorder,
-    backgroundColor: 'rgba(255,255,255,0.03)',
+    alignSelf: 'flex-start',
+    paddingVertical: 4,
+    marginTop: -Spacing.sm,
+    marginBottom: Spacing.xl,
   },
   qrButtonText: {
-    color: Colors.arenaTextPrimary,
-    fontSize: 13,
-    fontWeight: '600',
+    fontFamily: Fonts.bodyBold,
+    color: Colors.primary,
+    fontSize: 14,
   },
   pressed: {
     opacity: 0.85,
@@ -239,13 +436,48 @@ const styles = StyleSheet.create({
     borderRadius: Radius.lg,
     paddingVertical: 16,
     alignItems: 'center',
+    borderBottomWidth: 4,
+    borderBottomColor: 'rgba(0,0,0,0.18)',
+  },
+  submitButtonDisabled: {
+    opacity: 0.4,
   },
   submitButtonPressed: {
     backgroundColor: Colors.orangePressed,
   },
   submitButtonText: {
-    color: '#FFFFFF',
+    fontFamily: Fonts.bodyExtra,
+    color: Colors.onPrimary,
     fontSize: 16,
-    fontWeight: '800',
+  },
+  identity: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: Spacing.md,
+    marginBottom: Spacing.xl,
+    paddingVertical: Spacing.md,
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderColor: Colors.borderStrong,
+  },
+  identityBody: {
+    flex: 1,
+  },
+  identityLabel: {
+    fontFamily: Fonts.bodyBold,
+    fontSize: 10,
+    letterSpacing: 1.4,
+    textTransform: 'uppercase',
+    color: Colors.textMuted,
+  },
+  identityName: {
+    fontFamily: Fonts.bodyBold,
+    fontSize: 16,
+    color: Colors.textPrimary,
+  },
+  identityMeta: {
+    fontFamily: Fonts.body,
+    fontSize: 13,
+    color: Colors.textSecondary,
   },
 });

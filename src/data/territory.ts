@@ -4,7 +4,7 @@ export const INITIAL_TEAMS: Team[] = [
   {
     id: 'A',
     name: 'Tim Komering',
-    color: '#8B5CF6', // Ungu
+    color: '#8086F2', // Ungu
     tiles: 1,
     score: 100,
     captainId: 'p-1',
@@ -13,7 +13,7 @@ export const INITIAL_TEAMS: Team[] = [
   {
     id: 'B',
     name: 'Tim Ogan',
-    color: '#F97316', // Oranye
+    color: '#F2AD55', // Oranye
     tiles: 1,
     score: 100,
     captainId: 'p-5',
@@ -22,7 +22,7 @@ export const INITIAL_TEAMS: Team[] = [
   {
     id: 'C',
     name: 'Tim Musi',
-    color: '#06B6D4', // Teal
+    color: '#45C9AD', // Teal
     tiles: 1,
     score: 100,
     captainId: 'p-9',
@@ -31,7 +31,7 @@ export const INITIAL_TEAMS: Team[] = [
   {
     id: 'D',
     name: 'Tim Lematang',
-    color: '#EC4899', // Pink
+    color: '#EE8FBF', // Pink
     tiles: 1,
     score: 100,
     captainId: 'p-13',

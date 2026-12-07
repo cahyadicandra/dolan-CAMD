@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 
 interface UseCountdownOptions {
   initialSeconds: number;
@@ -12,6 +12,11 @@ export function useCountdown({
   onExpire,
 }: UseCountdownOptions) {
   const [secondsLeft, setSecondsLeft] = useState(initialSeconds);
+  const onExpireRef = useRef(onExpire);
+
+  useEffect(() => {
+    onExpireRef.current = onExpire;
+  }, [onExpire]);
 
   useEffect(() => {
     setSecondsLeft(initialSeconds);
@@ -20,16 +25,23 @@ export function useCountdown({
   useEffect(() => {
     if (!active) return;
     if (secondsLeft <= 0) {
-      onExpire?.();
+      onExpireRef.current?.();
       return;
     }
 
     const timer = setInterval(() => {
-      setSecondsLeft((prev) => Math.max(0, prev - 1));
+      setSecondsLeft((prev) => {
+        if (prev <= 1) {
+          clearInterval(timer);
+          onExpireRef.current?.();
+          return 0;
+        }
+        return prev - 1;
+      });
     }, 1000);
 
     return () => clearInterval(timer);
-  }, [active, secondsLeft, onExpire]);
+  }, [active, initialSeconds]);
 
   const progress = initialSeconds > 0 ? secondsLeft / initialSeconds : 0;
 

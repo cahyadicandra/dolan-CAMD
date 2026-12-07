@@ -1,9 +1,14 @@
 import { Ionicons } from '@expo/vector-icons';
-import { Tabs } from 'expo-router';
+import { Redirect, Tabs } from 'expo-router';
 import React from 'react';
-import { Colors } from '../../src/constants/theme';
+import { Colors, Fonts } from '../../src/constants/theme';
+import { useAuth } from '../../src/context/AuthContext';
 
 export default function TabsLayout() {
+  const { status } = useAuth();
+  // Tab utama hanya untuk siswa yang sudah masuk
+  if (status === 'tamu') return <Redirect href="/(auth)/masuk" />;
+
   return (
     <Tabs
       screenOptions={{
@@ -11,15 +16,15 @@ export default function TabsLayout() {
         tabBarActiveTintColor: Colors.primary,
         tabBarInactiveTintColor: Colors.textMuted,
         tabBarStyle: {
-          backgroundColor: Colors.surface,
-          borderTopColor: Colors.border,
+          backgroundColor: Colors.background,
+          borderTopColor: Colors.borderStrong,
           height: 64,
           paddingBottom: 8,
           paddingTop: 6,
         },
         tabBarLabelStyle: {
           fontSize: 11,
-          fontWeight: '600',
+          fontFamily: Fonts.bodySemi,
         },
       }}
     >

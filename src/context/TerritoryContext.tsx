@@ -1,3 +1,4 @@
+import { isJawabanBenar, kunciSebagaiArray } from '../utils/soal';
 import React, { createContext, useContext, useState, useMemo, useEffect } from 'react';
 import { AnswerKey } from '../types';
 import {
@@ -112,7 +113,7 @@ export const TerritoryProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     const initialVoters: Record<AnswerKey, string[]> = { A: [], B: [], C: [], D: [] };
 
     // 2 teman tim memberikan saran (misal Siti Rahma dan Budi Santoso)
-    const suggestedKey = baseQ.correctKey;
+    const suggestedKey = kunciSebagaiArray(baseQ.correctKey)[0] ?? 'A';
     initialTally[suggestedKey] = 2;
     initialVoters[suggestedKey] = ['Siti R.', 'Budi S.'];
 
@@ -155,7 +156,7 @@ export const TerritoryProvider: React.FC<{ children: React.ReactNode }> = ({ chi
   const submitFinalAnswer = (key: AnswerKey) => {
     if (!question || !turn.tile) return;
 
-    const isCorrect = key === question.correctKey;
+    const isCorrect = isJawabanBenar(question.correctKey, key);
     const targetTile = turn.tile;
 
     let updatedGrid = grid;
@@ -177,7 +178,7 @@ export const TerritoryProvider: React.FC<{ children: React.ReactNode }> = ({ chi
 
     const result: TerritoryResult = {
       correct: isCorrect,
-      correctKey: question.correctKey,
+      correctKey: kunciSebagaiArray(question.correctKey)[0] ?? 'A',
       explanation: question.explanation,
       tile: targetTile,
       teams: updatedTeams,

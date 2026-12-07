@@ -1,36 +1,98 @@
+import React, { useCallback, useEffect, useRef, useState } from 'react';
+import {
+  Alert,
+  BackHandler,
+  Pressable,
+  StyleSheet,
+  Text,
+  View,
+} from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
-import React, { useCallback, useState } from 'react';
-import { StyleSheet, Text, View } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
-import { AnswerOptionCard } from '../../src/components/ui/AnswerOptionCard';
-import { Colors, Radius, Spacing } from '../../src/constants/theme';
+import { Colors, Radius, Spacing, Fonts } from '../../src/constants/theme';
 import { useArena } from '../../src/context/ArenaContext';
-import { useCountdown } from '../../src/hooks/useCountdown';
-import { AnswerKey } from '../../src/types';
+import { QuestionView } from '../../src/features/speed/components/QuestionView';
+import { useServerCountdown } from '../../src/hooks/useServerCountdown';
+import { Answer, AnswerKey } from '../../src/types/speed';
+import { bentukJawaban, keteranganTipe } from '../../src/utils/soal';
 
 export default function ArenaPlayScreen() {
   const router = useRouter();
-  const { nickname, score, currentQuestion, submitAnswer } = useArena();
-  const [answered, setAnswered] = useState(false);
+  const { question, nickname, score, submitAnswer, leaveRoom } = useArena();
+  const [selectedKey, setSelectedKey] = useState<AnswerKey | null>(null);
+  // pilihan_ganda_kompleks: kumpulkan beberapa huruf lalu tekan Kirim
+  const [multiKeys, setMultiKeys] = useState<AnswerKey[]>([]);
+  const isMulti = question?.type === 'pilihan_ganda_kompleks';
+  const [hasSubmitted, setHasSubmitted] = useState(false);
+  const startTimeRef = useRef(Date.now());
 
-  const handleSelect = useCallback(
-    (key: AnswerKey | null, timeSpent: number) => {
-      if (answered) return;
-      setAnswered(true);
-      submitAnswer(key, timeSpent);
-      router.replace('/arena/result');
+  // Reset state tiap kali soal baru muncul
+  useEffect(() => {
+    setSelectedKey(null);
+    setMultiKeys([]);
+    setHasSubmitted(false);
+    startTimeRef.current = Date.now();
+  }, [question?.id]);
+
+  // Tangani tombol back
+  useEffect(() => {
+    const onBackPress = () => {
+      Alert.alert(
+        'Keluar dari Pertandingan?',
+        'Jika kamu keluar sekarang, skormu pada soal ini tidak akan dihitung.',
+        [
+          { text: 'Lanjut Main', style: 'cancel' },
+          {
+            text: 'Keluar',
+            style: 'destructive',
+            onPress: () => {
+              leaveRoom();
+              router.replace('/(tabs)');
+            },
+          },
+        ]
+      );
+      return true;
+    };
+
+    const sub = BackHandler.addEventListener('hardwareBackPress', onBackPress);
+    return () => sub.remove();
+  }, [leaveRoom, router]);
+
+  const handleSubmit = useCallback(
+    (key: Answer | null) => {
+      if (hasSubmitted) return;
+      const elapsedMs = Date.now() - startTimeRef.current;
+      setHasSubmitted(true);
+      if (!Array.isArray(key)) setSelectedKey(key);
+      submitAnswer(key, elapsedMs);
     },
-    [answered, router, submitAnswer]
+    [hasSubmitted, submitAnswer]
   );
 
-  const { secondsLeft, elapsedSeconds, progress } = useCountdown({
-    initialSeconds: currentQuestion.durationSeconds,
-    active: !answered,
-    onExpire: () => handleSelect(null, currentQuestion.durationSeconds),
+  const { secondsLeft, progress, isExpired } = useServerCountdown({
+    startedAt: question?.startedAt || Date.now(),
+    durationSeconds: question?.durationSeconds || 15,
+    serverNow: question?.serverNow || Date.now(),
+    active: !hasSubmitted,
+    onExpire: () => {
+      if (!hasSubmitted) {
+        // soal PGK yang sudah dipilih tapi belum dikirim tetap dikirim saat waktu habis
+        handleSubmit(isMulti && multiKeys.length ? bentukJawaban('pilihan_ganda_kompleks', multiKeys) : null);
+      }
+    },
   });
 
-  const [optA, optB, optC, optD] = currentQuestion.options;
+  if (!question) {
+    return (
+      <SafeAreaView style={styles.safeArea}>
+        <View style={styles.emptyContainer}>
+          <Text style={styles.emptyText}>Menyiapkan soal berikutnya...</Text>
+        </View>
+      </SafeAreaView>
+    );
+  }
 
   return (
     <SafeAreaView style={styles.safeArea}>
@@ -39,63 +101,72 @@ export default function ArenaPlayScreen() {
         {/* Header Bar */}
         <View style={styles.header}>
           <Text style={styles.questionCounter}>
-            Soal {currentQuestion.index} / {currentQuestion.total}
+            Soal {question.index} / {question.total}
           </Text>
           <Text style={styles.scoreText}>
             {nickname} · <Text style={styles.scoreHighlight}>{score} poin</Text>
           </Text>
         </View>
 
-        {/* Timer Progress Bar */}
-        <View style={styles.progressTrack}>
-          <View
-            style={[
-              styles.progressFill,
-              { width: `${Math.max(4, progress * 100)}%` },
+        {/* View Soal & Pilihan Jawaban */}
+        <QuestionView
+          question={{
+            question: question.question,
+            index: question.index,
+            total: question.total,
+            options: question.options,
+          }}
+          mode="live"
+          theme="arena"
+          selectedKey={selectedKey}
+          multi={isMulti}
+          selectedKeys={multiKeys}
+          typeHint={question.type ? keteranganTipe(question.type) : undefined}
+          disabled={hasSubmitted || isExpired}
+          secondsLeft={secondsLeft}
+          progress={progress}
+          onSelect={(key) => {
+            if (!isMulti) return handleSubmit(key);
+            setMultiKeys((prev) => (prev.includes(key) ? prev.filter((k) => k !== key) : [...prev, key]));
+          }}
+        />
+
+        {isMulti && !hasSubmitted && (
+          <Pressable
+            disabled={multiKeys.length === 0}
+            onPress={() => handleSubmit(bentukJawaban('pilihan_ganda_kompleks', multiKeys))}
+            style={({ pressed }) => [
+              styles.sendButton,
+              multiKeys.length === 0 && styles.sendButtonDisabled,
+              pressed && styles.sendButtonPressed,
             ]}
-          />
-        </View>
+          >
+            <Text style={styles.sendButtonText}>
+              {multiKeys.length ? `Kirim jawaban (${[...multiKeys].sort().join(', ')})` : 'Pilih minimal satu jawaban'}
+            </Text>
+          </Pressable>
+        )}
 
-        {/* Question Card */}
-        <View style={styles.questionCard}>
-          <Text style={styles.questionText}>{currentQuestion.question}</Text>
-          <Text style={styles.timerHint}>
-            Lihat juga di smartboard · sisa {secondsLeft} detik
-          </Text>
-        </View>
-
-        {/* 2x2 Options Grid */}
-        <View style={styles.optionsGrid}>
-          <View style={styles.optionRow}>
-            <AnswerOptionCard
-              option={optA}
-              disabled={answered}
-              onSelect={(key) => handleSelect(key, elapsedSeconds)}
-            />
-            <AnswerOptionCard
-              option={optB}
-              disabled={answered}
-              onSelect={(key) => handleSelect(key, elapsedSeconds)}
-            />
+        {/* Status Pengiriman Jawaban */}
+        {hasSubmitted && (
+          <View style={styles.submittedBanner}>
+            <Text style={styles.submittedBannerTitle}>
+              {selectedKey || (isMulti && multiKeys.length) ? 'Jawaban terkirim' : 'Waktu habis'}
+            </Text>
+            <Text style={styles.submittedBannerSub}>
+              Menunggu teman lain & pembahasan di smartboard...
+            </Text>
           </View>
-          <View style={styles.optionRow}>
-            <AnswerOptionCard
-              option={optC}
-              disabled={answered}
-              onSelect={(key) => handleSelect(key, elapsedSeconds)}
-            />
-            <AnswerOptionCard
-              option={optD}
-              disabled={answered}
-              onSelect={(key) => handleSelect(key, elapsedSeconds)}
-            />
-          </View>
-        </View>
+        )}
 
         {/* Footer Note */}
-        <Text style={styles.footerNote}>
-          Ketuk satu jawaban. Jawaban tercepat yang benar dapat poin lebih besar.
-        </Text>
+        {!hasSubmitted && (
+          <Text style={styles.footerNote}>
+            {isMulti
+              ? 'Ketuk semua jawaban yang benar, lalu tekan Kirim. Harus tepat semua!'
+              : 'Ketuk satu jawaban. Semakin cepat dan tepat, semakin besar poinmu!'}
+          </Text>
+        )}
       </View>
     </SafeAreaView>
   );
@@ -106,12 +177,23 @@ const styles = StyleSheet.create({
     flex: 1,
     backgroundColor: Colors.arenaBg,
   },
+  emptyContainer: {
+    flex: 1,
+    justifyContent: 'center',
+    alignItems: 'center',
+    padding: Spacing.xl,
+  },
+  emptyText: {
+    fontFamily: Fonts.bodySemi,
+    color: Colors.arenaTextSecondary,
+    fontSize: 14,
+  },
   container: {
     flex: 1,
     paddingHorizontal: Spacing.lg,
     paddingTop: Spacing.md,
     paddingBottom: Spacing.xl,
-    gap: Spacing.lg,
+    gap: Spacing.md,
   },
   header: {
     flexDirection: 'row',
@@ -119,58 +201,58 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   questionCounter: {
+    fontFamily: Fonts.bodyBold,
     color: Colors.arenaTextSecondary,
     fontSize: 13,
-    fontWeight: '700',
   },
   scoreText: {
+    fontFamily: Fonts.bodySemi,
     color: Colors.arenaTextSecondary,
     fontSize: 13,
-    fontWeight: '600',
   },
   scoreHighlight: {
     color: Colors.arenaTextPrimary,
-    fontWeight: '800',
+    fontFamily: Fonts.bodyExtra,
   },
-  progressTrack: {
-    height: 5,
-    borderRadius: Radius.pill,
+  submittedBanner: {
     backgroundColor: Colors.arenaSurfaceElevated,
-    overflow: 'hidden',
-  },
-  progressFill: {
-    height: '100%',
-    borderRadius: Radius.pill,
-    backgroundColor: Colors.orange,
-  },
-  questionCard: {
-    backgroundColor: Colors.arenaSurface,
     borderWidth: 1,
     borderColor: Colors.arenaBorder,
-    borderRadius: Radius.xl,
-    padding: Spacing.xl,
-    gap: Spacing.sm,
+    borderRadius: Radius.lg,
+    paddingVertical: 14,
+    paddingHorizontal: Spacing.lg,
+    alignItems: 'center',
+    gap: 4,
   },
-  questionText: {
-    color: Colors.arenaTextPrimary,
-    fontSize: 20,
-    fontWeight: '800',
-    lineHeight: 28,
+  submittedBannerTitle: {
+    fontFamily: Fonts.bodyExtra,
+    color: '#F2AD55',
+    fontSize: 14,
   },
-  timerHint: {
+  submittedBannerSub: {
+    fontFamily: Fonts.body,
     color: Colors.arenaTextSecondary,
     fontSize: 12,
   },
-  optionsGrid: {
-    flex: 1,
-    justifyContent: 'center',
-    gap: Spacing.md,
+  sendButton: {
+    backgroundColor: Colors.primary,
+    borderRadius: Radius.lg,
+    paddingVertical: 14,
+    alignItems: 'center',
   },
-  optionRow: {
-    flexDirection: 'row',
-    gap: Spacing.md,
+  sendButtonDisabled: {
+    opacity: 0.4,
+  },
+  sendButtonPressed: {
+    backgroundColor: Colors.primaryDark,
+  },
+  sendButtonText: {
+    fontFamily: Fonts.bodyExtra,
+    color: Colors.onPrimary,
+    fontSize: 15,
   },
   footerNote: {
+    fontFamily: Fonts.body,
     color: Colors.arenaTextSecondary,
     fontSize: 12,
     textAlign: 'center',
