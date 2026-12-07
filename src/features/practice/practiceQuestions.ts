@@ -1,4 +1,5 @@
 import { SPEED_QUESTIONS } from '../../data/speed';
+import type { Kesulitan, LevelBloom } from '../../types/api';
 import type { QuizQuestion } from '../../types';
 
 const PRACTICE_SPEED = SPEED_QUESTIONS.filter((q) => q.type !== 'pilihan_ganda_kompleks');
@@ -151,8 +152,36 @@ const PRACTICE_QUESTIONS_MAP: Record<string, QuizQuestion[]> = {
   ],
 };
 
+/** Level Bloom tiap soal contoh (di server datang dari kolom `levelBloom` bank soal). */
+const LEVEL_SOAL: Record<string, LevelBloom> = {
+  'q-1': 'C1', 'q-2': 'C2', 'q-3': 'C3', 'q-4': 'C2', 'q-5': 'C1',
+  'q-6': 'C3', 'q-7': 'C4', 'q-8': 'C3', 'q-9': 'C3', 'q-10': 'C4',
+  'bio-1': 'C1', 'bio-2': 'C2', 'bio-3': 'C4',
+  'fis-1': 'C2', 'fis-2': 'C3', 'fis-3': 'C4',
+  'kim-1': 'C2', 'kim-2': 'C3',
+};
+
 export function getQuestionsForModule(moduleId: string): QuizQuestion[] {
-  return (
-    PRACTICE_QUESTIONS_MAP[moduleId] ?? PRACTICE_QUESTIONS_MAP['prac-01']
-  );
+  const soal = PRACTICE_QUESTIONS_MAP[moduleId];
+  if (!soal) return [];
+  return soal.map((q) => ({ ...q, levelBloom: q.levelBloom ?? LEVEL_SOAL[q.id] ?? 'C2' }));
+}
+
+/** Rentang level modul, mis. "C1–C4". */
+export function rentangLevel(moduleId: string): string {
+  const daftar = getQuestionsForModule(moduleId);
+  if (daftar.length === 0) return 'C1–C2';
+  const angka = daftar.map((q) => Number(q.levelBloom?.slice(1) ?? 2));
+  const min = Math.min(...angka);
+  const max = Math.max(...angka);
+  return min === max ? `C${min}` : `C${min}–C${max}`;
+}
+
+/** Kesulitan modul ditentukan dari rata-rata level soalnya. */
+export function kesulitanModul(moduleId: string): Kesulitan {
+  const daftar = getQuestionsForModule(moduleId);
+  if (daftar.length === 0) return 'mudah';
+  const angka = daftar.map((q) => Number(q.levelBloom?.slice(1) ?? 2));
+  const rata = angka.reduce((a, b) => a + b, 0) / Math.max(1, angka.length);
+  return rata < 2.2 ? 'mudah' : rata < 3.2 ? 'sedang' : 'sulit';
 }

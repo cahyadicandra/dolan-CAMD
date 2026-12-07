@@ -1,6 +1,6 @@
 import { describe, expect, it } from '@jest/globals';
 import { ambilMaskot, pilihMaskotAcak } from './maskot';
-import { bacaQrGabung } from './qr';
+import { bacaQrDolan, bacaQrGabung, isKodeKelasValid } from './qr';
 import { bentukJawaban, isJawabanBenar, poinKecepatan, teksKunci } from './soal';
 
 describe('aturan soal (sama dengan Dolan-cms)', () => {
@@ -46,7 +46,6 @@ describe('maskot', () => {
 
 describe('QR kelas', () => {
   it('membedakan QR kelas, QR lobi, dan QR pairing', () => {
-    const { bacaQrDolan, isKodeKelasValid } = require('./qr');
     expect(bacaQrDolan('DOLAN-KELAS:nsa2pa')).toEqual({ ok: true, jenis: 'kelas', kode: 'NSA2PA' });
     expect(bacaQrDolan('DOLAN-JOIN:482913')).toEqual({ ok: true, jenis: 'sesi', kode: '482913' });
     expect(bacaQrDolan('DOLAN-KELAS:ABC10O')).toEqual({ ok: false, alasan: 'tidak_dikenal' });

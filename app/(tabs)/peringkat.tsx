@@ -1,257 +1,98 @@
-import { Ionicons } from '@expo/vector-icons';
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import {
-  NativeScrollEvent,
-  NativeSyntheticEvent,
-  Pressable,
-  RefreshControl,
-  ScrollView,
-  StyleSheet,
-  Text,
-  View,
-} from 'react-native';
-import { useRouter } from 'expo-router';
+import { useFocusEffect, useRouter } from 'expo-router';
+import { StatusBar } from 'expo-status-bar';
+import React, { useCallback, useMemo, useState } from 'react';
+import { ActivityIndicator, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { MaskotAvatar } from '../../src/components/ui/MaskotAvatar';
 import { Petak } from '../../src/components/ui/Petak';
-import { Colors, Fonts, Palette, Radius, Shadows, Spacing } from '../../src/constants/theme';
-import { getLeaderboard, getProfileStats } from '../../src/services/homeService';
+import { Colors, Fonts, Palette, Radius, Spacing } from '../../src/constants/theme';
 import { useAuth } from '../../src/context/AuthContext';
-import type {
-  LeaderboardEntryExtended,
-  LeaderboardPeriod,
-  LeaderboardScope,
-  UserProfile,
-} from '../../src/types/home';
+import { getLeaderboard, getTeamLeaderboard } from '../../src/services/homeService';
+import type { LeaderboardEntryExtended, LeaderboardPeriod, TeamLeaderboardEntry } from '../../src/types/home';
 
-const PERIODS: { key: LeaderboardPeriod; label: string }[] = [
+type Mode = 'siswa' | 'tim';
+
+const PERIODE: { key: LeaderboardPeriod; label: string }[] = [
   { key: 'minggu', label: 'Minggu ini' },
   { key: 'bulan', label: 'Bulan ini' },
-  { key: 'semua', label: 'Semua' },
 ];
 
-const SCOPES: { key: LeaderboardScope; label: string }[] = [
-  { key: 'kelas', label: 'Kelas' },
-  { key: 'sekolah', label: 'Sekolah' },
-];
+const WARNA_TIM: Record<TeamLeaderboardEntry['id'], string> = {
+  A: Palette.tileA,
+  B: Palette.tileB,
+  C: Palette.tileC,
+  D: Palette.tileD,
+};
 
-function RankDeltaBadge({ delta = 0 }: { delta?: number }) {
-  if (delta === 0) {
-    return <Text style={styles.deltaNeutral}>—</Text>;
-  }
-  const isUp = delta > 0;
-  return (
-    <View style={styles.deltaRow}>
-      <Ionicons
-        name={isUp ? 'caret-up' : 'caret-down'}
-        size={12}
-        color={isUp ? Colors.success : Colors.danger}
-      />
-      <Text
-        style={[
-          styles.deltaText,
-          { color: isUp ? Colors.success : Colors.danger },
-        ]}
-      >
-        {Math.abs(delta)}
-      </Text>
-    </View>
-  );
-}
+const WARNA_PODIUM = [Palette.tileB, Palette.tileA, Palette.tileC];
+const TINGGI_PODIUM = [104, 80, 62];
 
-function LeaderboardSkeleton() {
+/** Perubahan posisi dibanding periode sebelumnya. */
+function Delta({ nilai = 0 }: { nilai?: number }) {
+  if (!nilai) return <Text style={styles.deltaFlat}>–</Text>;
+  const naik = nilai > 0;
   return (
-    <View style={styles.skeletonWrap}>
-      <View style={styles.skeletonPodium} />
-      <View style={styles.skeletonRow} />
-      <View style={styles.skeletonRow} />
-      <View style={styles.skeletonRow} />
-    </View>
+    <Text style={[styles.delta, { color: naik ? Colors.success : Colors.danger }]}>
+      {naik ? '▲' : '▼'}
+      {Math.abs(nilai)}
+    </Text>
   );
 }
 
 export default function PeringkatScreen() {
-  const [period, setPeriod] = useState<LeaderboardPeriod>('minggu');
-  const [scope, setScope] = useState<LeaderboardScope>('kelas');
-  const { akun } = useAuth();
   const router = useRouter();
-  const [entries, setEntries] = useState<LeaderboardEntryExtended[]>([]);
-  const [, setProfile] = useState<UserProfile | null>(null);
+  const { akun } = useAuth();
+  const [mode, setMode] = useState<Mode>('siswa');
+  const [periode, setPeriode] = useState<LeaderboardPeriod>('minggu');
+  const [siswa, setSiswa] = useState<LeaderboardEntryExtended[]>([]);
+  const [tim, setTim] = useState<TeamLeaderboardEntry[]>([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
 
-  // Pelacakan visibilitas baris "(Kamu)" untuk sticky bar
-  const [scrollY, setScrollY] = useState(0);
-  const [viewportHeight, setViewportHeight] = useState(0);
-  const [currentUserLayout, setCurrentUserLayout] = useState<{
-    y: number;
-    height: number;
-  } | null>(null);
+  const muat = useCallback(async () => {
+    const [s, t] = await Promise.all([
+      getLeaderboard(periode, 'kelas'),
+      getTeamLeaderboard(periode, akun?.tim),
+    ]);
+    setSiswa(s);
+    setTim(t);
+    setLoading(false);
+  }, [periode, akun?.tim]);
 
-  const loadData = useCallback(async () => {
-    try {
-      const [lb, prof] = await Promise.all([
-        getLeaderboard(period, scope),
-        getProfileStats(),
-      ]);
-      setEntries(lb);
-      setProfile(prof);
-    } finally {
-      setLoading(false);
-    }
-  }, [period, scope]);
-
-  useEffect(() => {
-    let cancelled = false;
-    Promise.all([getLeaderboard(period, scope), getProfileStats()])
-      .then(([lb, prof]) => {
-        if (cancelled) return;
-        setEntries(lb);
-        setProfile(prof);
-      })
-      .finally(() => {
-        if (!cancelled) setLoading(false);
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [period, scope]);
-
-  const handlePeriodChange = (nextPeriod: LeaderboardPeriod) => {
-    if (nextPeriod === period) return;
-    setLoading(true);
-    setCurrentUserLayout(null);
-    setPeriod(nextPeriod);
-  };
-
-  const handleScopeChange = (nextScope: LeaderboardScope) => {
-    if (nextScope === scope) return;
-    setLoading(true);
-    setCurrentUserLayout(null);
-    setScope(nextScope);
-  };
-
-  const handleRefresh = useCallback(async () => {
-    setRefreshing(true);
-    await loadData();
-    setRefreshing(false);
-  }, [loadData]);
-
-  // Baris milik siswa sendiri memakai nama akun yang sedang masuk
-  const tampil = useMemo(
-    () => entries.map((e) => (e.isCurrentUser && akun ? { ...e, name: akun.nama } : e)),
-    [entries, akun],
-  );
-  const topThree = useMemo(() => tampil.slice(0, 3), [tampil]);
-  const restEntries = useMemo(() => tampil.slice(3), [tampil]);
-  const currentUserEntry = useMemo(
-    () => tampil.find((e) => e.isCurrentUser) ?? null,
-    [tampil],
+  useFocusEffect(
+    useCallback(() => {
+      muat();
+    }, [muat]),
   );
 
-  // Urutan podium visual: #2 (kiri), #1 (tengah), #3 (kanan)
-  const podiumOrder = useMemo(() => {
-    const first = topThree.find((e) => e.rank === 1);
-    const second = topThree.find((e) => e.rank === 2);
-    const third = topThree.find((e) => e.rank === 3);
-    return [second, first, third].filter(
-      (item): item is LeaderboardEntryExtended => Boolean(item),
-    );
-  }, [topThree]);
-
-  const showStickyCurrentUser = useMemo(() => {
-    if (!currentUserEntry || !currentUserLayout || viewportHeight === 0) {
-      return false;
-    }
-    const rowTop = currentUserLayout.y;
-    const rowBottom = rowTop + currentUserLayout.height;
-    const isVisible =
-      rowBottom > scrollY + 12 && rowTop < scrollY + viewportHeight - 12;
-    return !isVisible;
-  }, [currentUserEntry, currentUserLayout, scrollY, viewportHeight]);
-
-  const handleScroll = (e: NativeSyntheticEvent<NativeScrollEvent>) => {
-    setScrollY(e.nativeEvent.contentOffset.y);
+  const gantiPeriode = (p: LeaderboardPeriod) => {
+    if (p === periode) return;
+    setLoading(true);
+    setPeriode(p);
   };
 
-  return (
-    <SafeAreaView style={styles.safeArea} edges={['top']}>
-      <ScrollView
-        contentContainerStyle={styles.content}
-        showsVerticalScrollIndicator={false}
-        onScroll={handleScroll}
-        scrollEventThrottle={16}
-        onLayout={(e) => setViewportHeight(e.nativeEvent.layout.height)}
-        refreshControl={
-          <RefreshControl
-            refreshing={refreshing}
-            onRefresh={handleRefresh}
-            colors={[Colors.primary]}
-            tintColor={Colors.primary}
-          />
-        }
-      >
-        <View>
-          <Text style={[styles.subtitle, !akun?.kelas && { color: Colors.textMuted }]}>
-            {akun?.kelas
-              ? scope === 'kelas'
-                ? `${akun.kelas.nama} · ${akun.kelas.sekolah.nama}`
-                : akun.kelas.sekolah.nama
-              : 'Belum gabung kelas'}
-          </Text>
-          <Text style={styles.title}>
-            {scope === 'kelas' ? 'Peringkat kelas' : 'Peringkat sekolah'}
-          </Text>
-        </View>
+  // Baris milik siswa sendiri memakai nama akun
+  const daftarSiswa = useMemo(
+    () => siswa.map((e) => (e.isCurrentUser && akun ? { ...e, name: akun.nama } : e)),
+    [siswa, akun],
+  );
+  const saya = daftarSiswa.find((e) => e.isCurrentUser) ?? null;
+  const diAtasSaya = saya ? daftarSiswa.find((e) => e.rank === saya.rank - 1) : null;
 
-        {/* Segmented Controls */}
-        <View style={styles.controlsWrap}>
-          <View style={styles.segmentedRow}>
-            {PERIODS.map((p) => {
-              const active = p.key === period;
-              return (
-                <Pressable
-                  key={p.key}
-                  onPress={() => handlePeriodChange(p.key)}
-                  style={[styles.segmentBtn, active && styles.segmentBtnActive]}
-                >
-                  <Text
-                    style={[
-                      styles.segmentText,
-                      active && styles.segmentTextActive,
-                    ]}
-                  >
-                    {p.label}
-                  </Text>
-                </Pressable>
-              );
-            })}
-          </View>
+  const timSaya = tim.find((t) => t.isMine) ?? null;
+  const rankTimSaya = timSaya ? tim.indexOf(timSaya) + 1 : 0;
+  const timDiAtas = rankTimSaya > 1 ? tim[rankTimSaya - 2] : null;
 
-          <View style={styles.scopeRow}>
-            {SCOPES.map((s) => {
-              const active = s.key === scope;
-              return (
-                <Pressable
-                  key={s.key}
-                  onPress={() => handleScopeChange(s.key)}
-                  style={[styles.scopeBtn, active && styles.scopeBtnActive]}
-                >
-                  <Text
-                    style={[
-                      styles.scopeText,
-                      active && styles.scopeTextActive,
-                    ]}
-                  >
-                    {s.label}
-                  </Text>
-                </Pressable>
-              );
-            })}
-          </View>
-        </View>
+  // podium tampil 2 · 1 · 3
+  const podium = [daftarSiswa[1], daftarSiswa[0], daftarSiswa[2]].filter(Boolean) as LeaderboardEntryExtended[];
+  const sisa = daftarSiswa.slice(3);
 
-        {!akun?.kelas ? (
+  if (!akun?.kelas) {
+    return (
+      <SafeAreaView style={styles.safe} edges={['top']}>
+        <StatusBar style="light" />
+        <View style={styles.content}>
+          <Text style={styles.title}>Peringkat</Text>
           <View style={styles.noClass}>
             <Text style={styles.noClassTitle}>Peringkat muncul setelah gabung kelas</Text>
             <Text style={styles.noClassBody}>
@@ -261,115 +102,238 @@ export default function PeringkatScreen() {
               <Text style={styles.noClassLink}>Gabung kelas →</Text>
             </Pressable>
           </View>
-        ) : loading ? (
-          <LeaderboardSkeleton />
-        ) : (
-          <>
-            {/* Podium 3 besar: blok petak bertingkat seperti podium smartboard */}
-            {podiumOrder.length > 0 ? (
-              <View style={styles.podiumRow}>
-                {podiumOrder.map((entry) => {
-                  const tinggi = entry.rank === 1 ? 112 : entry.rank === 2 ? 84 : 64;
-                  const warna = entry.rank === 1 ? Palette.tileB : entry.rank === 2 ? Palette.tileA : Palette.tileC;
-                  return (
-                    <View
-                      key={entry.id}
-                      style={styles.podiumItem}
-                      onLayout={
-                        entry.isCurrentUser
-                          ? (e) => setCurrentUserLayout(e.nativeEvent.layout)
-                          : undefined
-                      }
-                    >
-                      {entry.isCurrentUser ? <Text style={styles.youTag}>Kamu</Text> : null}
-                      <MaskotAvatar nama={entry.name} size={entry.rank === 1 ? 52 : 44} />
-                      <Text style={styles.podiumName} numberOfLines={1}>
-                        {entry.name.split(' ')[0]}
-                      </Text>
-                      <Text style={styles.podiumPoints}>{entry.points}</Text>
-                      <Petak color={warna} radius={14} depth={6} style={[styles.podiumBlock, { height: tinggi }]}>
-                        <Text style={styles.podiumRank}>{entry.rank}</Text>
-                      </Petak>
-                    </View>
-                  );
-                })}
-              </View>
-            ) : null}
+        </View>
+      </SafeAreaView>
+    );
+  }
 
-            {/* List Peringkat 4 ke Bawah */}
-            <View style={styles.list}>
-              {restEntries.map((entry) => (
-                <View
-                  key={entry.id}
-                  onLayout={
-                    entry.isCurrentUser
-                      ? (e) => setCurrentUserLayout(e.nativeEvent.layout)
-                      : undefined
-                  }
-                  style={[
-                    styles.rowCard,
-                    entry.isCurrentUser && styles.currentUserCard,
-                  ]}
-                >
-                  <View style={styles.rankCol}>
-                    <Text style={styles.rank}>#{entry.rank}</Text>
-                    <RankDeltaBadge delta={entry.rankDelta} />
-                  </View>
-                  <MaskotAvatar nama={entry.name} size={36} />
-                  <View style={styles.info}>
-                    <Text style={styles.name} numberOfLines={1}>
-                      {entry.name} {entry.isCurrentUser ? '(Kamu)' : ''}
-                    </Text>
-                    <Text style={styles.meta}>
-                      {scope === 'sekolah' ? `${entry.className} · ` : ''}
-                      Akurasi {entry.accuracy}%
-                    </Text>
-                  </View>
-                  <Text style={styles.points}>{entry.points}</Text>
+  const bar =
+    mode === 'siswa' && saya
+      ? {
+          rank: saya.rank,
+          teks:
+            diAtasSaya != null
+              ? `Kamu · ${diAtasSaya.points - saya.points} poin lagi untuk menyusul #${diAtasSaya.rank}`
+              : 'Kamu di puncak kelas. Pertahankan!',
+          poin: saya.points,
+        }
+      : mode === 'tim' && timSaya
+        ? {
+            rank: rankTimSaya,
+            teks:
+              timDiAtas != null
+                ? `Tim ${timSaya.name} · ${timDiAtas.points - timSaya.points} poin lagi untuk menyusul ${timDiAtas.name}`
+                : `Tim ${timSaya.name} memimpin kelas`,
+            poin: timSaya.points,
+          }
+        : null;
+
+  return (
+    <SafeAreaView style={styles.safe} edges={['top']}>
+      <StatusBar style="light" />
+      <ScrollView
+        contentContainerStyle={styles.content}
+        showsVerticalScrollIndicator={false}
+        refreshControl={
+          <RefreshControl
+            refreshing={refreshing}
+            onRefresh={async () => {
+              setRefreshing(true);
+              await muat();
+              setRefreshing(false);
+            }}
+            colors={[Colors.primary]}
+            tintColor={Colors.primary}
+          />
+        }
+      >
+        <View style={styles.titleRow}>
+          <Text style={styles.title}>Peringkat</Text>
+          <Text style={styles.kelas}>{akun.kelas.nama}</Text>
+        </View>
+
+        {/* Siswa | Tim */}
+        <View style={styles.segment}>
+          {(['siswa', 'tim'] as Mode[]).map((m) => (
+            <Pressable
+              key={m}
+              onPress={() => setMode(m)}
+              style={[styles.segmentBtn, mode === m && styles.segmentBtnActive]}
+              accessibilityRole="tab"
+              accessibilityState={{ selected: mode === m }}
+            >
+              <Text style={[styles.segmentText, mode === m && styles.segmentTextActive]}>
+                {m === 'siswa' ? 'Siswa' : 'Tim'}
+              </Text>
+            </Pressable>
+          ))}
+        </View>
+
+        {/* Periode */}
+        <View style={styles.chips}>
+          {PERIODE.map((p) => (
+            <Pressable
+              key={p.key}
+              onPress={() => gantiPeriode(p.key)}
+              style={[styles.chip, periode === p.key && styles.chipActive]}
+            >
+              <Text style={[styles.chipText, periode === p.key && styles.chipTextActive]}>{p.label}</Text>
+            </Pressable>
+          ))}
+        </View>
+
+        {loading ? (
+          <View style={styles.loading}>
+            <ActivityIndicator color={Colors.primary} />
+          </View>
+        ) : mode === 'siswa' ? (
+          <>
+            <View style={styles.podiumRow}>
+              {podium.map((e) => (
+                <View key={e.id} style={styles.podiumCol}>
+                  {e.isCurrentUser ? <Text style={styles.youTag}>Kamu</Text> : null}
+                  <MaskotAvatar nama={e.name} size={e.rank === 1 ? 52 : 44} />
+                  <Text style={styles.podiumName} numberOfLines={1}>
+                    {e.name.split(' ')[0]}
+                  </Text>
+                  <Text style={styles.podiumPoints}>{e.points} poin</Text>
+                  <Petak
+                    color={WARNA_PODIUM[e.rank - 1]}
+                    radius={14}
+                    depth={6}
+                    style={[styles.podiumBlock, { height: TINGGI_PODIUM[e.rank - 1] }]}
+                  >
+                    <Text style={styles.podiumRank}>{e.rank}</Text>
+                  </Petak>
+                </View>
+              ))}
+            </View>
+
+            <View>
+              {sisa.map((e) => (
+                <View key={e.id} style={[styles.row, e.isCurrentUser && styles.rowMine]}>
+                  <Text style={styles.rank}>{e.rank}</Text>
+                  <MaskotAvatar nama={e.name} size={34} />
+                  <Text style={styles.name} numberOfLines={1}>
+                    {e.name}
+                  </Text>
+                  <Delta nilai={e.rankDelta} />
+                  <Text style={styles.points}>{e.points}</Text>
                 </View>
               ))}
             </View>
           </>
+        ) : (
+          <View>
+            {/* Status tim saya / CTA gabung tim */}
+            <Pressable
+              onPress={() => router.push('/tim' as never)}
+              style={({ pressed }) => [
+                styles.myTeamBanner,
+                !timSaya && styles.myTeamBannerEmpty,
+                pressed && styles.pressed,
+              ]}
+              accessibilityRole="button"
+            >
+              {timSaya ? (
+                <>
+                  <Petak color={WARNA_TIM[timSaya.id]} radius={9} depth={3} style={styles.teamTile}>
+                    <Text style={styles.teamLetter}>{timSaya.id}</Text>
+                  </Petak>
+                  <View style={styles.teamBody}>
+                    <Text style={styles.myTeamLabel}>Timmu</Text>
+                    <Text style={styles.name}>Tim {timSaya.name}</Text>
+                    <Text style={styles.teamMeta}>Lihat anggota atau pindah tim</Text>
+                  </View>
+                  <Text style={styles.myTeamAction}>Detail →</Text>
+                </>
+              ) : (
+                <>
+                  <View style={styles.teamBody}>
+                    <Text style={styles.myTeamLabel}>Belum punya tim</Text>
+                    <Text style={styles.name}>Gabung ke tim kelasmu</Text>
+                    <Text style={styles.teamMeta}>Pilih salah satu tim di bawah untuk Rebut Sawah.</Text>
+                  </View>
+                  <Text style={styles.myTeamAction}>Pilih →</Text>
+                </>
+              )}
+            </Pressable>
+
+            <Text style={styles.teamNote}>
+              Poin tim = total panen di sesi Rebut Sawah {periode === 'minggu' ? 'minggu' : 'bulan'} ini.
+            </Text>
+            {tim.map((t, i) => (
+              <Pressable
+                key={t.id}
+                onPress={() =>
+                  router.push((t.isMine ? '/tim' : `/tim?pilih=${t.id}`) as never)
+                }
+                style={({ pressed }) => [styles.row, t.isMine && styles.rowMine, pressed && styles.pressed]}
+              >
+                <Text style={styles.rank}>{i + 1}</Text>
+                <Petak color={WARNA_TIM[t.id]} radius={9} depth={3} style={styles.teamTile}>
+                  <Text style={styles.teamLetter}>{t.id}</Text>
+                </Petak>
+                <View style={styles.teamBody}>
+                  <Text style={styles.name}>{t.name}</Text>
+                  <Text style={styles.teamMeta}>
+                    {t.members} anggota{t.isMine ? ' · timmu' : ''}
+                  </Text>
+                </View>
+                <Delta nilai={t.rankDelta} />
+                <Text style={styles.points}>{t.points}</Text>
+              </Pressable>
+            ))}
+          </View>
         )}
       </ScrollView>
 
-      {/* Sticky Bar untuk Posisi User Sendiri */}
-      {showStickyCurrentUser && currentUserEntry ? (
-        <View style={styles.stickyContainer}>
-          <View style={[styles.rowCard, styles.currentUserCard, styles.stickyCard]}>
-            <View style={styles.rankCol}>
-              <Text style={styles.rank}>#{currentUserEntry.rank}</Text>
-              <RankDeltaBadge delta={currentUserEntry.rankDelta} />
-            </View>
-            <View style={[styles.avatar, styles.currentUserAvatar]}>
-              <Text style={styles.avatarText}>{currentUserEntry.initials}</Text>
-            </View>
-            <View style={styles.info}>
-              <Text style={styles.name} numberOfLines={1}>
-                {currentUserEntry.name} (Kamu)
-              </Text>
-              <Text style={styles.meta}>
-                Akurasi {currentUserEntry.accuracy}%
-              </Text>
-            </View>
-            <Text style={styles.points}>{currentUserEntry.points} poin</Text>
-          </View>
-        </View>
+      {/* Bar posisiku: selalu terlihat */}
+      {!loading && bar ? (
+        <Pressable
+          disabled={mode !== 'tim'}
+          onPress={() => router.push('/tim' as never)}
+          style={styles.barWrap}
+        >
+          <Petak color={Palette.accent} radius={16} depth={5} striped={false} style={styles.bar}>
+            <Text style={styles.barRank}>#{bar.rank}</Text>
+            <Text style={styles.barText} numberOfLines={2}>
+              {bar.teks}
+            </Text>
+            <Text style={styles.barPoin}>{bar.poin}</Text>
+          </Petak>
+        </Pressable>
+      ) : !loading && mode === 'tim' && !timSaya ? (
+        <Pressable onPress={() => router.push('/tim' as never)} style={styles.barWrap}>
+          <Petak color={Palette.accent} radius={16} depth={5} striped={false} style={styles.bar}>
+            <Text style={styles.barText} numberOfLines={2}>
+              Kamu belum tergabung di tim mana pun. Ketuk untuk gabung tim!
+            </Text>
+            <Text style={styles.barRank}>→</Text>
+          </Petak>
+        </Pressable>
       ) : null}
     </SafeAreaView>
   );
 }
 
+const INK = Palette.ink;
+
 const styles = StyleSheet.create({
-  safeArea: {
+  safe: {
     flex: 1,
     backgroundColor: Colors.background,
   },
   content: {
     paddingHorizontal: Spacing.xl,
-    paddingTop: Spacing.sm,
-    paddingBottom: Spacing.xxxl,
-    gap: Spacing.xl,
+    paddingTop: Spacing.lg,
+    paddingBottom: 110,
+    gap: Spacing.lg,
+  },
+  titleRow: {
+    flexDirection: 'row',
+    alignItems: 'baseline',
+    justifyContent: 'space-between',
   },
   title: {
     fontFamily: Fonts.display,
@@ -378,33 +342,25 @@ const styles = StyleSheet.create({
     letterSpacing: -1,
     color: Colors.textPrimary,
   },
-  subtitle: {
+  kelas: {
     fontFamily: Fonts.bodyBold,
-    fontSize: 11,
-    letterSpacing: 1.8,
-    textTransform: 'uppercase',
-    color: Colors.primary,
-    marginBottom: 6,
+    fontSize: 12,
+    color: Colors.textSecondary,
   },
-  controlsWrap: {
+  segment: {
     flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    borderBottomWidth: StyleSheet.hairlineWidth,
-    borderBottomColor: Colors.borderStrong,
-  },
-  segmentedRow: {
-    flexDirection: 'row',
-    gap: Spacing.lg,
+    backgroundColor: Colors.surface,
+    borderRadius: Radius.md,
+    padding: 4,
   },
   segmentBtn: {
+    flex: 1,
+    alignItems: 'center',
     paddingVertical: 10,
-    borderBottomWidth: 2,
-    borderBottomColor: 'transparent',
-    marginBottom: -StyleSheet.hairlineWidth,
+    borderRadius: 10,
   },
   segmentBtnActive: {
-    borderBottomColor: Colors.primary,
+    backgroundColor: Colors.surfaceMuted,
   },
   segmentText: {
     fontFamily: Fonts.bodySemi,
@@ -412,90 +368,52 @@ const styles = StyleSheet.create({
     color: Colors.textMuted,
   },
   segmentTextActive: {
+    fontFamily: Fonts.bodyBold,
     color: Colors.textPrimary,
   },
-  scopeRow: {
+  chips: {
     flexDirection: 'row',
-    backgroundColor: Colors.surface,
-    borderRadius: Radius.sm,
-    padding: 3,
+    gap: Spacing.sm,
   },
-  scopeBtn: {
-    paddingHorizontal: 12,
-    paddingVertical: 6,
-    borderRadius: 9,
+  chip: {
+    paddingHorizontal: 14,
+    paddingVertical: 7,
+    borderRadius: Radius.pill,
+    borderWidth: 1,
+    borderColor: Colors.borderStrong,
   },
-  scopeBtnActive: {
-    backgroundColor: Colors.surfaceMuted,
+  chipActive: {
+    backgroundColor: Colors.textPrimary,
+    borderColor: Colors.textPrimary,
   },
-  scopeText: {
+  chipText: {
     fontFamily: Fonts.bodySemi,
-    fontSize: 12,
-    color: Colors.textMuted,
+    fontSize: 13,
+    color: Colors.textSecondary,
   },
-  scopeTextActive: {
-    color: Colors.textPrimary,
+  chipTextActive: {
+    color: INK,
+  },
+  loading: {
+    paddingVertical: Spacing.xxxl,
   },
   podiumRow: {
     flexDirection: 'row',
     alignItems: 'flex-end',
     gap: Spacing.sm,
-    marginTop: Spacing.md,
+    marginTop: Spacing.sm,
   },
-  podiumItem: {
+  podiumCol: {
     flex: 1,
     alignItems: 'center',
   },
-  podiumFirst: {
-    marginBottom: Spacing.md,
-  },
-  crownIcon: {
-    marginBottom: -2,
-  },
-  podiumFrame: {
-    padding: 3,
-    borderRadius: Radius.pill,
-    borderWidth: 2,
-    borderColor: Colors.border,
-    position: 'relative',
-  },
-  podiumFrameGold: {
-    borderColor: Colors.warning,
-  },
-  podiumFrameSelf: {
-    borderColor: Colors.primary,
-  },
-  podiumAvatar: {
-    width: 52,
-    height: 52,
-    borderRadius: Radius.pill,
-    backgroundColor: Colors.textSecondary,
-    justifyContent: 'center',
-    alignItems: 'center',
-  },
-  podiumAvatarText: {
-    fontFamily: Fonts.bodyExtra,
-    color: Colors.surface,
-    fontSize: 16,
-  },
-  rankBadge: {
-    position: 'absolute',
-    bottom: -4,
-    right: -4,
-    backgroundColor: Colors.primary,
-    borderRadius: Radius.pill,
-    paddingHorizontal: 6,
-    paddingVertical: 2,
-    borderWidth: 1.5,
-    borderColor: Colors.surface,
-  },
-  rankBadgeGold: {
-    backgroundColor: Colors.warning,
-  },
-  rankBadgeText: {
-    fontFamily: Fonts.bodyExtra,
-    color: Colors.surface,
+  youTag: {
+    fontFamily: Fonts.bodyBold,
     fontSize: 10,
+    letterSpacing: 1.4,
+    textTransform: 'uppercase',
+    color: Colors.primary,
+    marginBottom: 6,
   },
   podiumName: {
     marginTop: 8,
@@ -509,10 +427,19 @@ const styles = StyleSheet.create({
     color: Colors.textSecondary,
     marginBottom: 10,
   },
-  list: {
-    marginTop: -Spacing.sm,
+  podiumBlock: {
+    alignSelf: 'stretch',
+    alignItems: 'center',
+    paddingTop: 10,
+    borderBottomLeftRadius: 0,
+    borderBottomRightRadius: 0,
   },
-  rowCard: {
+  podiumRank: {
+    fontFamily: Fonts.display,
+    fontSize: 34,
+    color: INK,
+  },
+  row: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: Spacing.md,
@@ -521,110 +448,127 @@ const styles = StyleSheet.create({
     borderBottomWidth: StyleSheet.hairlineWidth,
     borderBottomColor: Colors.borderStrong,
   },
-  currentUserCard: {
+  rowMine: {
     backgroundColor: Colors.primaryLight,
     borderRadius: Radius.sm,
     borderBottomColor: 'transparent',
   },
-  rankCol: {
-    width: 34,
-    alignItems: 'center',
-  },
   rank: {
+    width: 20,
     fontFamily: Fonts.display,
-    fontSize: 18,
+    fontSize: 16,
     color: Colors.textSecondary,
   },
-  deltaRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 1,
-  },
-  deltaText: {
-    fontFamily: Fonts.bodyBold,
-    fontSize: 10,
-  },
-  deltaNeutral: {
-    fontFamily: Fonts.body,
-    fontSize: 10,
-    color: Colors.textMuted,
-  },
-  avatar: {
-    width: 40,
-    height: 40,
-    borderRadius: Radius.pill,
-    backgroundColor: Colors.textSecondary,
-    justifyContent: 'center',
-    alignItems: 'center',
-  },
-  currentUserAvatar: {
-    backgroundColor: Colors.success,
-  },
-  avatarText: {
-    fontFamily: Fonts.bodyExtra,
-    color: Colors.surface,
-    fontSize: 14,
-  },
-  info: {
-    flex: 1,
-  },
   name: {
+    flex: 1,
     fontFamily: Fonts.bodyBold,
     fontSize: 15,
     color: Colors.textPrimary,
   },
-  meta: {
-    fontFamily: Fonts.body,
+  delta: {
+    width: 30,
+    textAlign: 'right',
+    fontFamily: Fonts.bodyBold,
     fontSize: 12,
-    color: Colors.textSecondary,
+  },
+  deltaFlat: {
+    width: 30,
+    textAlign: 'right',
+    fontFamily: Fonts.bodyBold,
+    fontSize: 12,
+    color: Colors.textMuted,
   },
   points: {
+    width: 54,
+    textAlign: 'right',
     fontFamily: Fonts.display,
     fontSize: 18,
     color: Colors.textPrimary,
   },
-  stickyContainer: {
-    position: 'absolute',
-    left: Spacing.lg,
-    right: Spacing.lg,
-    bottom: Spacing.md,
+  teamNote: {
+    fontFamily: Fonts.body,
+    fontSize: 12,
+    color: Colors.textMuted,
+    marginBottom: Spacing.sm,
   },
-  stickyCard: {
-    ...Shadows.elevated,
+  teamTile: {
+    width: 34,
+    height: 36,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
-  skeletonWrap: {
+  teamLetter: {
+    fontFamily: Fonts.display,
+    fontSize: 17,
+    color: INK,
+  },
+  teamBody: {
+    flex: 1,
+  },
+  teamMeta: {
+    fontFamily: Fonts.body,
+    fontSize: 12,
+    color: Colors.textSecondary,
+  },
+  myTeamBanner: {
+    flexDirection: 'row',
+    alignItems: 'center',
     gap: Spacing.md,
+    backgroundColor: Colors.surface,
+    borderRadius: Radius.md,
+    borderWidth: 1,
+    borderColor: Colors.borderStrong,
+    padding: Spacing.md,
+    marginBottom: Spacing.md,
   },
-  skeletonPodium: {
-    height: 150,
-    borderRadius: Radius.xl,
-    backgroundColor: Colors.border,
+  myTeamBannerEmpty: {
+    borderColor: Colors.primary,
+    backgroundColor: Colors.primaryLight,
   },
-  skeletonRow: {
-    height: 68,
-    borderRadius: Radius.lg,
-    backgroundColor: Colors.border,
-  },
-  youTag: {
+  myTeamLabel: {
     fontFamily: Fonts.bodyBold,
     fontSize: 10,
-    letterSpacing: 1.4,
+    letterSpacing: 1.2,
     textTransform: 'uppercase',
     color: Colors.primary,
-    marginBottom: 6,
   },
-  podiumBlock: {
-    alignSelf: 'stretch',
+  myTeamAction: {
+    fontFamily: Fonts.bodyBold,
+    fontSize: 13,
+    color: Colors.primary,
+  },
+  pressed: {
+    opacity: 0.85,
+  },
+  barWrap: {
+    position: 'absolute',
+    left: Spacing.xl,
+    right: Spacing.xl,
+    bottom: Spacing.md,
+  },
+  bar: {
+    flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'flex-start',
-    paddingTop: 10,
-    borderBottomLeftRadius: 0,
-    borderBottomRightRadius: 0,
+    gap: Spacing.md,
+    paddingHorizontal: Spacing.lg,
+    paddingVertical: 14,
   },
-  podiumRank: {
+  barRank: {
     fontFamily: Fonts.display,
-    fontSize: 34,
-    color: Palette.ink,
+    fontSize: 22,
+    color: INK,
+  },
+  barText: {
+    flex: 1,
+    fontFamily: Fonts.bodyBold,
+    fontSize: 13,
+    lineHeight: 18,
+    color: INK,
+  },
+  barPoin: {
+    fontFamily: Fonts.display,
+    fontSize: 20,
+    color: INK,
   },
   noClass: {
     gap: Spacing.sm,

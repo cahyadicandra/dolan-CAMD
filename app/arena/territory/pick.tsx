@@ -11,7 +11,8 @@ import { TerritoryGrid } from '../../../src/features/territory/TerritoryGrid';
 
 export default function TerritoryPickScreen() {
   const router = useRouter();
-  const { grid, teams, turn, myTeamId, isCaptain, selectedTile, selectTile, confirmPickTile } = useTerritory();
+  const { grid, teams, turn, myTeamId, isCaptain, selectedTile, selectTile, confirmPickTile, proceedToNextTurn } =
+    useTerritory();
 
   const currentTeam = teams.find((t) => t.id === turn.teamId) || teams[0];
   const myTeam = teams.find((t) => t.id === myTeamId) || teams[0];
@@ -29,18 +30,47 @@ export default function TerritoryPickScreen() {
     return () => clearInterval(timer);
   }, []);
 
-  // Waktu habis dan kapten belum memilih: pilih petak tunas pertama
+  // Simulasi kapten memilih petak otomatis saat berperan sebagai Anggota
+  useEffect(() => {
+    if (isCaptain || selectable.length === 0) return;
+    const picked = selectable[0];
+    const t1 = setTimeout(() => selectTile(picked), 1200);
+    const t2 = setTimeout(() => {
+      confirmPickTile(picked);
+      router.replace('/arena/territory/discuss');
+    }, 2600);
+    return () => {
+      clearTimeout(t1);
+      clearTimeout(t2);
+    };
+  }, [isCaptain, selectable, selectTile, confirmPickTile, router]);
+
+  // Waktu habis dan kapten belum mengonfirmasi: pilih petak tunas pertama lalu langsung lanjut
   const autoPicked = useRef(false);
   useEffect(() => {
     if (secondsLeft > 0 || autoPicked.current) return;
     autoPicked.current = true;
-    if (isCaptain && !selectedTile && selectable.length > 0) selectTile(selectable[0]);
-  }, [secondsLeft, isCaptain, selectedTile, selectable, selectTile]);
+    const chosen = selectedTile ?? selectable[0];
+    if (chosen) {
+      confirmPickTile(chosen);
+      router.replace('/arena/territory/discuss');
+    } else {
+      const isLast = turn.season >= turn.totalSeasons;
+      proceedToNextTurn();
+      router.replace(isLast ? '/arena/territory/finish' : '/arena/territory/watch');
+    }
+  }, [secondsLeft, selectedTile, selectable, confirmPickTile, proceedToNextTurn, turn.season, turn.totalSeasons, router]);
 
   const handleConfirmPick = () => {
     if (!selectedTile) return;
     confirmPickTile();
     router.replace('/arena/territory/discuss');
+  };
+
+  const handleSkipTurn = () => {
+    const isLast = turn.season >= turn.totalSeasons;
+    proceedToNextTurn();
+    router.replace(isLast ? '/arena/territory/finish' : '/arena/territory/watch');
   };
 
   const urgent = secondsLeft <= 10;
@@ -100,7 +130,16 @@ export default function TerritoryPickScreen() {
         </View>
       </ScrollView>
 
-      {isCaptain ? (
+      {selectable.length === 0 ? (
+        <View style={styles.footer}>
+          <Pressable
+            style={({ pressed }) => [styles.confirmBtn, pressed && styles.pressed]}
+            onPress={handleSkipTurn}
+          >
+            <Text style={styles.confirmBtnText}>Tidak ada petak kosong · Lewati giliran</Text>
+          </Pressable>
+        </View>
+      ) : isCaptain ? (
         <View style={styles.footer}>
           <Pressable
             style={({ pressed }) => [

@@ -1,7 +1,7 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
 import { authService } from '../services/auth/authService';
 import { sinkronkanAkun } from '../services/profileService';
-import type { AkunSiswa, DaftarSiswaBody, MasukSiswaBody } from '../types/api';
+import type { AkunSiswa, DaftarSiswaBody, MasukSiswaBody, TimId } from '../types/api';
 
 type Status = 'memuat' | 'tamu' | 'masuk';
 
@@ -13,6 +13,8 @@ interface AuthContextValue {
   keluar(): Promise<void>;
   gabungKelas(kodeKelas: string): Promise<AkunSiswa>;
   keluarKelas(): Promise<void>;
+  gabungTim(timId: TimId): Promise<AkunSiswa>;
+  keluarTim(): Promise<void>;
 }
 
 const AuthContext = createContext<AuthContextValue | undefined>(undefined);
@@ -70,9 +72,19 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     setAkun(await authService.keluarKelas());
   }, []);
 
+  const gabungTim = useCallback(async (timId: TimId) => {
+    const a = await authService.gabungTim(timId);
+    setAkun(a);
+    return a;
+  }, []);
+
+  const keluarTim = useCallback(async () => {
+    setAkun(await authService.keluarTim());
+  }, []);
+
   const value = useMemo(
-    () => ({ status, akun, daftar, masuk, keluar, gabungKelas, keluarKelas }),
-    [status, akun, daftar, masuk, keluar, gabungKelas, keluarKelas],
+    () => ({ status, akun, daftar, masuk, keluar, gabungKelas, keluarKelas, gabungTim, keluarTim }),
+    [status, akun, daftar, masuk, keluar, gabungKelas, keluarKelas, gabungTim, keluarTim],
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

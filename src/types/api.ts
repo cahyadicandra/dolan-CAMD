@@ -198,12 +198,16 @@ export interface KelasSiswa {
   waliKelas?: string;
 }
 
+export type TimId = 'A' | 'B' | 'C' | 'D';
+
 /** Akun yang dibuat siswa sendiri. `kelas` kosong sampai siswa memindai QR kelas dari guru. */
 export interface AkunSiswa {
   id: number;
   nama: string;
   email: string;
   kelas: KelasSiswa | null;
+  /** Tim Rebut Sawah di dalam kelas (`A`–`D`), `null` jika belum bergabung. */
+  tim?: TimId | null;
   createdAt: string;
 }
 

@@ -1,5 +1,5 @@
-import { Ionicons } from '@expo/vector-icons';
 import { useFocusEffect, useRouter } from 'expo-router';
+import { StatusBar } from 'expo-status-bar';
 import React, { useCallback, useMemo, useState } from 'react';
 import {
   ActivityIndicator,
@@ -8,40 +8,39 @@ import {
   ScrollView,
   StyleSheet,
   Text,
-  TextInput,
   View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { Colors, Radius, Spacing, Fonts } from '../../src/constants/theme';
-import { PracticeCard } from '../../src/features/home';
-import { applyStoredProgress } from '../../src/features/practice/practiceStorage';
+import { Petak } from '../../src/components/ui/Petak';
+import { Colors, Fonts, Palette, Radius, Spacing } from '../../src/constants/theme';
+import { ModulRow } from '../../src/features/practice/ModulRow';
+import { kesulitanModul, rentangLevel } from '../../src/features/practice/practiceQuestions';
+import {
+  applyStoredProgress,
+  getAllPracticeProgress,
+  type ModuleProgress,
+} from '../../src/features/practice/practiceStorage';
 import { getPracticeModules } from '../../src/services/homeService';
-import type { PracticeModule, PracticeStatusFilter } from '../../src/types/home';
-
-const SUBJECTS = ['Semua', 'Matematika', 'Biologi', 'Fisika', 'Kimia'];
-
-const STATUS_FILTERS: { key: PracticeStatusFilter; label: string }[] = [
-  { key: 'semua', label: 'Semua' },
-  { key: 'lanjutkan', label: 'Lanjutkan' },
-  { key: 'baru', label: 'Baru' },
-  { key: 'selesai', label: 'Selesai' },
-];
+import type { PracticeModule } from '../../src/types/home';
 
 export default function LatihanScreen() {
   const router = useRouter();
   const [modules, setModules] = useState<PracticeModule[]>([]);
+  const [progress, setProgress] = useState<Record<string, ModuleProgress>>({});
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
   const [refreshing, setRefreshing] = useState(false);
-  const [selectedSubject, setSelectedSubject] = useState('Semua');
-  const [selectedStatus, setSelectedStatus] =
-    useState<PracticeStatusFilter>('semua');
-  const [searchQuery, setSearchQuery] = useState('');
+  const [mapel, setMapel] = useState('Semua');
 
   const loadModules = useCallback(async () => {
     try {
       const raw = await getPracticeModules();
-      const merged = await applyStoredProgress(raw);
+      const [merged, semua] = await Promise.all([applyStoredProgress(raw), getAllPracticeProgress()]);
       setModules(merged);
+      setProgress(semua);
+      setError(null);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Gagal memuat daftar latihan.');
     } finally {
       setLoading(false);
     }
@@ -59,38 +58,30 @@ export default function LatihanScreen() {
     setRefreshing(false);
   }, [loadModules]);
 
-  const filteredModules = useMemo(() => {
-    const statusPriority = { lanjutkan: 0, baru: 1, selesai: 2 } as const;
-    const query = searchQuery.trim().toLowerCase();
+  // Filter mapel diambil dari modul yang ada, bukan daftar tetap
+  const daftarMapel = useMemo(() => ['Semua', ...Array.from(new Set(modules.map((m) => m.subject)))], [modules]);
 
+  const tampil = useMemo(() => {
+    const urutan = { lanjutkan: 0, baru: 1, selesai: 2 } as const;
     return modules
-      .filter((m) => {
-        if (selectedSubject !== 'Semua' && m.subject !== selectedSubject) {
-          return false;
-        }
-        if (selectedStatus !== 'semua' && m.status !== selectedStatus) {
-          return false;
-        }
-        if (query) {
-          const matches =
-            m.title.toLowerCase().includes(query) ||
-            m.subject.toLowerCase().includes(query) ||
-            m.chapterLabel.toLowerCase().includes(query);
-          if (!matches) return false;
-        }
-        return true;
-      })
-      .sort((a, b) => statusPriority[a.status] - statusPriority[b.status]);
-  }, [modules, searchQuery, selectedStatus, selectedSubject]);
+      .filter((m) => mapel === 'Semua' || m.subject === mapel)
+      .sort((a, b) => urutan[a.status] - urutan[b.status]);
+  }, [modules, mapel]);
 
-  const resetFilters = () => {
-    setSelectedSubject('Semua');
-    setSelectedStatus('semua');
-    setSearchQuery('');
-  };
+  // Latihan terakhir yang belum selesai (paling banyak progresnya)
+  const terakhir = useMemo(
+    () =>
+      tampil
+        .filter((m) => m.status === 'lanjutkan' && m.completedQuestions > 0 && m.totalQuestions > 0)
+        .sort((a, b) => b.completedQuestions / b.totalQuestions - a.completedQuestions / a.totalQuestions)[0] ?? null,
+    [tampil],
+  );
+
+  const buka = (id: string) => router.push(`/latihan/${id}` as never);
 
   return (
     <SafeAreaView style={styles.safeArea} edges={['top']}>
+      <StatusBar style="light" />
       <ScrollView
         contentContainerStyle={styles.content}
         showsVerticalScrollIndicator={false}
@@ -103,109 +94,92 @@ export default function LatihanScreen() {
           />
         }
       >
-        <Text style={styles.title}>Latihan mandiri</Text>
-        <Text style={styles.subtitle}>
-          Kerjakan soal per bab, kapan saja, tanpa menunggu kelas.
-        </Text>
-
-        {/* Search Input */}
-        <View style={styles.searchBox}>
-          <Ionicons name="search-outline" size={18} color={Colors.textMuted} />
-          <TextInput
-            value={searchQuery}
-            onChangeText={setSearchQuery}
-            placeholder="Cari judul bab atau mata pelajaran..."
-            placeholderTextColor={Colors.textMuted}
-            style={styles.searchInput}
-          />
-          {searchQuery.length > 0 ? (
-            <Pressable onPress={() => setSearchQuery('')}>
-              <Ionicons
-                name="close-circle"
-                size={18}
-                color={Colors.textMuted}
-              />
-            </Pressable>
-          ) : null}
+        <View style={styles.header}>
+          <Text style={styles.title}>Latihan</Text>
+          <Text style={styles.subtitle}>Belajar mandiri tanpa batas waktu. Nilainya tidak masuk rapor.</Text>
         </View>
 
-        {/* Subject Filter Chips */}
-        <ScrollView
-          horizontal
-          showsHorizontalScrollIndicator={false}
-          contentContainerStyle={styles.filterRow}
-        >
-          {SUBJECTS.map((subject) => {
-            const active = subject === selectedSubject;
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chips}>
+          {daftarMapel.map((m) => {
+            const aktif = m === mapel;
             return (
               <Pressable
-                key={subject}
-                onPress={() => setSelectedSubject(subject)}
-                style={[styles.chip, active && styles.chipActive]}
+                key={m}
+                onPress={() => setMapel(m)}
+                style={[styles.chip, aktif && styles.chipActive]}
+                accessibilityRole="button"
+                accessibilityState={{ selected: aktif }}
               >
-                <Text style={[styles.chipText, active && styles.chipTextActive]}>
-                  {subject}
-                </Text>
+                <Text style={[styles.chipText, aktif && styles.chipTextActive]}>{m}</Text>
               </Pressable>
             );
           })}
         </ScrollView>
 
-        {/* Status Filter Chips */}
-        <ScrollView
-          horizontal
-          showsHorizontalScrollIndicator={false}
-          contentContainerStyle={styles.filterRow}
-        >
-          {STATUS_FILTERS.map((status) => {
-            const active = status.key === selectedStatus;
-            return (
-              <Pressable
-                key={status.key}
-                onPress={() => setSelectedStatus(status.key)}
-                style={[
-                  styles.statusChip,
-                  active && styles.statusChipActive,
-                ]}
+        {terakhir ? (
+          <Pressable onPress={() => router.push(`/latihan/${terakhir.id}/main` as never)}>
+            {({ pressed }) => (
+              <Petak
+                color={Palette.tileA}
+                radius={22}
+                depth={6}
+                style={[styles.resume, pressed && styles.pressedDown]}
               >
-                <Text
-                  style={[
-                    styles.statusChipText,
-                    active && styles.statusChipTextActive,
-                  ]}
-                >
-                  {status.label}
+                <Text style={styles.resumeEyebrow}>Lanjutkan latihan terakhir</Text>
+                <Text style={styles.resumeTitle}>
+                  {terakhir.title} · {terakhir.chapterLabel}
                 </Text>
-              </Pressable>
-            );
-          })}
-        </ScrollView>
+                <View style={styles.resumeProgress}>
+                  <View style={styles.resumeTrack}>
+                    <View
+                      style={[
+                        styles.resumeFill,
+                        {
+                          width: `${Math.min(
+                            100,
+                            Math.round((terakhir.completedQuestions / Math.max(1, terakhir.totalQuestions)) * 100),
+                          )}%`,
+                        },
+                      ]}
+                    />
+                  </View>
+                  <Text style={styles.resumeCount}>
+                    {terakhir.completedQuestions}/{terakhir.totalQuestions}
+                  </Text>
+                </View>
+                <View style={styles.resumeBtn}>
+                  <Text style={styles.resumeBtnText}>Lanjutkan</Text>
+                </View>
+              </Petak>
+            )}
+          </Pressable>
+        ) : null}
+
+        <Text style={styles.sectionTitle}>Semua latihan</Text>
 
         {loading ? (
           <View style={styles.loadingBox}>
             <ActivityIndicator size="small" color={Colors.primary} />
           </View>
-        ) : filteredModules.length === 0 ? (
-          <View style={styles.emptyBox}>
-            <Ionicons
-              name="document-text-outline"
-              size={40}
-              color={Colors.textMuted}
-            />
-            <Text style={styles.emptyTitle}>
-              Tidak ada latihan untuk filter ini
-            </Text>
-            <Pressable onPress={resetFilters} style={styles.resetButton}>
-              <Text style={styles.resetText}>Reset filter</Text>
+        ) : error ? (
+          <View style={styles.loadingBox}>
+            <Text style={styles.empty}>{error}</Text>
+            <Pressable onPress={loadModules} hitSlop={8}>
+              <Text style={styles.retryLink}>Coba lagi</Text>
             </Pressable>
           </View>
+        ) : tampil.length === 0 ? (
+          <Text style={styles.empty}>Belum ada latihan untuk {mapel}.</Text>
         ) : (
           <View style={styles.list}>
-            {filteredModules.map((item) => (
-              <PracticeCard
+            {tampil.map((item) => (
+              <ModulRow
                 key={item.id}
                 item={item}
-                onPress={() => router.push(`/latihan/${item.id}` as never)}
+                level={rentangLevel(item.id)}
+                kesulitan={kesulitanModul(item.id)}
+                nilaiTerbaik={progress[item.id]?.bestScore}
+                onPress={() => buka(item.id)}
               />
             ))}
           </View>
@@ -214,6 +188,8 @@ export default function LatihanScreen() {
     </SafeAreaView>
   );
 }
+
+const INK = Palette.ink;
 
 const styles = StyleSheet.create({
   safeArea: {
@@ -224,7 +200,10 @@ const styles = StyleSheet.create({
     paddingHorizontal: Spacing.xl,
     paddingTop: Spacing.lg,
     paddingBottom: Spacing.xxxl,
-    gap: Spacing.md,
+    gap: Spacing.lg,
+  },
+  header: {
+    gap: 6,
   },
   title: {
     fontFamily: Fonts.display,
@@ -234,45 +213,24 @@ const styles = StyleSheet.create({
     color: Colors.textPrimary,
   },
   subtitle: {
-    marginTop: 6,
     fontFamily: Fonts.body,
     fontSize: 13,
     lineHeight: 19,
     color: Colors.textSecondary,
   },
-  searchBox: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: Colors.surface,
-    borderRadius: Radius.lg,
-    paddingHorizontal: Spacing.md,
-    paddingVertical: 10,
-    borderWidth: 1,
-    borderColor: Colors.border,
+  chips: {
     gap: Spacing.sm,
-  },
-  searchInput: {
-    fontFamily: Fonts.body,
-    flex: 1,
-    fontSize: 14,
-    color: Colors.textPrimary,
-    padding: 0,
-  },
-  filterRow: {
-    gap: Spacing.sm,
-    paddingVertical: 2,
   },
   chip: {
-    paddingHorizontal: Spacing.lg,
+    paddingHorizontal: 14,
     paddingVertical: 8,
     borderRadius: Radius.pill,
-    backgroundColor: Colors.surface,
     borderWidth: 1,
-    borderColor: Colors.border,
+    borderColor: Colors.borderStrong,
   },
   chipActive: {
-    backgroundColor: Colors.primary,
-    borderColor: Colors.primary,
+    backgroundColor: Colors.textPrimary,
+    borderColor: Colors.textPrimary,
   },
   chipText: {
     fontFamily: Fonts.bodySemi,
@@ -280,58 +238,86 @@ const styles = StyleSheet.create({
     color: Colors.textSecondary,
   },
   chipTextActive: {
-    color: Colors.surface,
+    color: INK,
   },
-  statusChip: {
-    paddingHorizontal: Spacing.md,
-    paddingVertical: 6,
-    borderRadius: Radius.pill,
-    backgroundColor: Colors.surfaceMuted,
+  pressedDown: {
+    transform: [{ translateY: 2 }],
   },
-  statusChipActive: {
-    backgroundColor: Colors.primaryLight,
-  },
-  statusChipText: {
-    fontFamily: Fonts.bodySemi,
-    fontSize: 12,
-    color: Colors.textSecondary,
-  },
-  statusChipTextActive: {
-    color: Colors.primary,
-    fontFamily: Fonts.bodyBold,
-  },
-  loadingBox: {
-    paddingVertical: Spacing.xxxl,
-    alignItems: 'center',
-  },
-  emptyBox: {
-    backgroundColor: Colors.surface,
-    borderRadius: Radius.xl,
-    padding: Spacing.xxxl,
-    alignItems: 'center',
+  resume: {
+    padding: Spacing.xl,
     gap: Spacing.sm,
-    borderWidth: 1,
-    borderColor: Colors.border,
   },
-  emptyTitle: {
-    fontFamily: Fonts.bodySemi,
-    fontSize: 14,
-    color: Colors.textSecondary,
-    textAlign: 'center',
+  resumeEyebrow: {
+    fontFamily: Fonts.bodyExtra,
+    fontSize: 11,
+    letterSpacing: 1.2,
+    textTransform: 'uppercase',
+    color: 'rgba(18, 15, 43, 0.65)',
   },
-  resetButton: {
+  resumeTitle: {
+    fontFamily: Fonts.display,
+    fontSize: 24,
+    lineHeight: 27,
+    letterSpacing: -0.6,
+    color: INK,
+  },
+  resumeProgress: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: Spacing.md,
     marginTop: Spacing.xs,
-    paddingHorizontal: Spacing.lg,
-    paddingVertical: 8,
-    borderRadius: Radius.pill,
-    backgroundColor: Colors.primaryLight,
   },
-  resetText: {
-    fontFamily: Fonts.bodyBold,
+  resumeTrack: {
+    flex: 1,
+    height: 6,
+    borderRadius: 3,
+    backgroundColor: 'rgba(18, 15, 43, 0.2)',
+    overflow: 'hidden',
+  },
+  resumeFill: {
+    height: '100%',
+    backgroundColor: INK,
+  },
+  resumeCount: {
+    fontFamily: Fonts.bodyExtra,
     fontSize: 13,
-    color: Colors.primary,
+    color: INK,
+  },
+  resumeBtn: {
+    marginTop: Spacing.sm,
+    backgroundColor: INK,
+    borderRadius: Radius.md,
+    paddingVertical: 12,
+    alignItems: 'center',
+  },
+  resumeBtnText: {
+    fontFamily: Fonts.bodyBold,
+    fontSize: 15,
+    color: Palette.text,
+  },
+  sectionTitle: {
+    marginTop: Spacing.sm,
+    fontFamily: Fonts.display,
+    fontSize: 22,
+    letterSpacing: -0.4,
+    color: Colors.textPrimary,
   },
   list: {
-    gap: Spacing.md,
+    marginTop: -Spacing.sm,
+  },
+  loadingBox: {
+    paddingVertical: Spacing.xxl,
+    alignItems: 'center',
+  },
+  empty: {
+    fontFamily: Fonts.body,
+    fontSize: 14,
+    color: Colors.textSecondary,
+  },
+  retryLink: {
+    marginTop: Spacing.sm,
+    fontFamily: Fonts.bodyBold,
+    fontSize: 14,
+    color: Colors.primary,
   },
 });

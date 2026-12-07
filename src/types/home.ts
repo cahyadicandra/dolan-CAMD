@@ -86,3 +86,13 @@ export interface HomeData {
   practiceModules: PracticeModule[];
   unreadNotificationsCount: number;
 }
+
+export interface TeamLeaderboardEntry {
+  /** huruf tim A–D, sama dengan warna petak */
+  id: 'A' | 'B' | 'C' | 'D';
+  name: string;
+  members: number;
+  points: number;
+  rankDelta?: number;
+  isMine?: boolean;
+}

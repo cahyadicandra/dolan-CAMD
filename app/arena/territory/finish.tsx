@@ -1,6 +1,6 @@
 import { useRouter } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
-import React from 'react';
+import React, { useEffect } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Petak } from '../../../src/components/ui/Petak';
@@ -9,6 +9,7 @@ import { Colors, Fonts, Palette, Radius, Spacing } from '../../../src/constants/
 import { useTerritory } from '../../../src/context/TerritoryContext';
 import { TeamScoreList } from '../../../src/features/territory/TeamScoreList';
 import { TerritoryGrid } from '../../../src/features/territory/TerritoryGrid';
+import { unlockBadge } from '../../../src/services/profileService';
 
 export default function TerritoryFinishScreen() {
   const router = useRouter();
@@ -17,6 +18,12 @@ export default function TerritoryFinishScreen() {
   const sorted = [...teams].sort((a, b) => b.score - a.score);
   const juara = sorted[0];
   const timkuJuara = juara.id === myTeamId;
+
+  useEffect(() => {
+    if (timkuJuara) {
+      unlockBadge('badge-petani');
+    }
+  }, [timkuJuara]);
 
   const handleReturnHome = () => {
     resetGame();

@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { applyStoredProgress } from '../practice/practiceStorage';
 import {
   getLiveSessions,
   getNotifications,
@@ -19,17 +20,27 @@ export function useHomeData(): UseHomeDataResult {
   const [data, setData] = useState<HomeData | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const mountedRef = useRef(true);
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
 
   const fetchAll = useCallback(async () => {
     try {
-      const [profile, liveSessions, practiceModules, notifications] =
+      const [profile, liveSessions, rawModules, notifications] =
         await Promise.all([
           getProfileStats(),
           getLiveSessions(),
           getPracticeModules(),
           getNotifications(),
         ]);
+      const practiceModules = await applyStoredProgress(rawModules);
 
+      if (!mountedRef.current) return;
       setError(null);
       setData({
         profile,
@@ -38,60 +49,24 @@ export function useHomeData(): UseHomeDataResult {
         unreadNotificationsCount: notifications.filter((n) => !n.isRead).length,
       });
     } catch (err) {
+      if (!mountedRef.current) return;
       setError(
         err instanceof Error ? err.message : 'Gagal memuat data beranda.',
       );
     } finally {
-      setLoading(false);
+      if (mountedRef.current) setLoading(false);
     }
   }, []);
 
   const refreshLiveSessions = useCallback(async () => {
     try {
       const liveSessions = await getLiveSessions();
+      if (!mountedRef.current) return;
       setData((prev) => (prev ? { ...prev, liveSessions } : prev));
     } catch {
       // Abaikan error polling latar belakang agar UI tetap stabil
     }
   }, []);
 
-  useEffect(() => {
-    let active = true;
-    Promise.all([
-      getProfileStats(),
-      getLiveSessions(),
-      getPracticeModules(),
-      getNotifications(),
-    ])
-      .then(([profile, liveSessions, practiceModules, notifications]) => {
-        if (!active) return;
-        setError(null);
-        setData({
-          profile,
-          liveSessions,
-          practiceModules,
-          unreadNotificationsCount: notifications.filter((n) => !n.isRead)
-            .length,
-        });
-      })
-      .catch((err) => {
-        if (!active) return;
-        setError(
-          err instanceof Error ? err.message : 'Gagal memuat data beranda.',
-        );
-      })
-      .finally(() => {
-        if (active) setLoading(false);
-      });
-
-    return () => {
-      active = false;
-    };
-  }, []);
-
-  const refresh = useCallback(async () => {
-    await fetchAll();
-  }, [fetchAll]);
-
-  return { data, loading, error, refresh, refreshLiveSessions };
+  return { data, loading, error, refresh: fetchAll, refreshLiveSessions };
 }

@@ -19,25 +19,25 @@ export function useCountdown({
   }, [onExpire]);
 
   useEffect(() => {
-    setSecondsLeft(initialSeconds);
-  }, [initialSeconds]);
-
-  useEffect(() => {
     if (!active) return;
-    if (secondsLeft <= 0) {
+
+    let remaining = initialSeconds;
+    let expired = false;
+
+    if (remaining <= 0) {
+      expired = true;
       onExpireRef.current?.();
       return;
     }
 
     const timer = setInterval(() => {
-      setSecondsLeft((prev) => {
-        if (prev <= 1) {
-          clearInterval(timer);
-          onExpireRef.current?.();
-          return 0;
-        }
-        return prev - 1;
-      });
+      remaining = Math.max(0, remaining - 1);
+      setSecondsLeft(remaining);
+      if (remaining <= 0 && !expired) {
+        expired = true;
+        clearInterval(timer);
+        onExpireRef.current?.();
+      }
     }, 1000);
 
     return () => clearInterval(timer);

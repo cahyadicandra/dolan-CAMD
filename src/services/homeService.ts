@@ -6,6 +6,8 @@ import {
   MOCK_NOTIFICATIONS,
   MOCK_SCHOOL_LEADERBOARD,
 } from '../data/home';
+import { CLASS_TEAMS } from '../data/teams';
+import type { TimId } from '../types/api';
 import type {
   LeaderboardEntryExtended,
   LeaderboardPeriod,
@@ -14,6 +16,7 @@ import type {
   NotificationItem,
   PracticeFilter,
   PracticeModule,
+  TeamLeaderboardEntry,
   UserProfile,
 } from '../types/home';
 
@@ -74,6 +77,24 @@ export async function getLeaderboard(
     ...entry,
     points: entry.points * multiplier,
   }));
+}
+
+export async function getTeamLeaderboard(
+  period: LeaderboardPeriod = 'minggu',
+  myTeamId?: TimId | null,
+): Promise<TeamLeaderboardEntry[]> {
+  await delay(300);
+  const multiplier = period === 'minggu' ? 1 : period === 'bulan' ? 3 : 8;
+  return [...CLASS_TEAMS]
+    .sort((a, b) => b.poinMingguIni - a.poinMingguIni)
+    .map((t) => ({
+      id: t.id,
+      name: t.nama,
+      members: t.anggota.length + (myTeamId === t.id ? 1 : 0),
+      points: t.poinMingguIni * multiplier,
+      rankDelta: t.rankDelta,
+      isMine: myTeamId === t.id,
+    }));
 }
 
 export async function getNotifications(): Promise<NotificationItem[]> {

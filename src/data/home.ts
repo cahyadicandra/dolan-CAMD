@@ -6,6 +6,7 @@ import type {
   LiveSession,
   NotificationItem,
   PracticeModule,
+  TeamLeaderboardEntry,
   UserProfile,
 } from '../types/home';
 
@@ -40,9 +41,9 @@ export const MOCK_PRACTICE_MODULES: PracticeModule[] = [
     chapterLabel: 'Bab 3',
     title: 'Barisan dan deret',
     subject: 'Matematika',
-    totalQuestions: 10,
-    completedQuestions: 6,
-    status: 'lanjutkan',
+    totalQuestions: 9,
+    completedQuestions: 0,
+    status: 'baru',
     accentBg: 'rgba(242, 173, 85, 0.18)',
     accentText: '#F2AD55',
   },
@@ -51,7 +52,7 @@ export const MOCK_PRACTICE_MODULES: PracticeModule[] = [
     chapterLabel: 'Bab 2',
     title: 'Sistem gerak manusia',
     subject: 'Biologi',
-    totalQuestions: 12,
+    totalQuestions: 3,
     completedQuestions: 0,
     status: 'baru',
     accentBg: 'rgba(128, 134, 242, 0.2)',
@@ -62,8 +63,8 @@ export const MOCK_PRACTICE_MODULES: PracticeModule[] = [
     chapterLabel: 'Bab 4',
     title: 'Hukum Newton & Gerak',
     subject: 'Fisika',
-    totalQuestions: 10,
-    completedQuestions: 10,
+    totalQuestions: 3,
+    completedQuestions: 3,
     status: 'selesai',
     accentBg: 'rgba(69, 201, 173, 0.18)',
     accentText: '#45C9AD',
@@ -73,9 +74,9 @@ export const MOCK_PRACTICE_MODULES: PracticeModule[] = [
     chapterLabel: 'Bab 1',
     title: 'Larutan Asam dan Basa',
     subject: 'Kimia',
-    totalQuestions: 8,
-    completedQuestions: 3,
-    status: 'lanjutkan',
+    totalQuestions: 2,
+    completedQuestions: 0,
+    status: 'baru',
     accentBg: 'rgba(238, 143, 191, 0.18)',
     accentText: '#EE8FBF',
   },
@@ -128,6 +129,24 @@ export const MOCK_LEADERBOARD: LeaderboardEntry[] = [
     points: 790,
     accuracy: 71,
   },
+  {
+    id: 'lb-6',
+    rank: 6,
+    name: 'Fajar Ramadhan',
+    initials: 'FR',
+    className: 'XII IPA 2',
+    points: 760,
+    accuracy: 69,
+  },
+  {
+    id: 'lb-7',
+    rank: 7,
+    name: 'Intan Permata',
+    initials: 'IP',
+    className: 'XII IPA 2',
+    points: 715,
+    accuracy: 66,
+  },
 ];
 
 export const MOCK_HOME_USER: UserProfile = {
@@ -143,7 +162,7 @@ export const MOCK_HOME_PRACTICE_MODULES: PracticeModule[] = [
 export const MOCK_CLASS_LEADERBOARD: LeaderboardEntryExtended[] =
   MOCK_LEADERBOARD.map((entry, idx) => ({
     ...entry,
-    rankDelta: idx === 1 ? 1 : idx === 2 ? -1 : 0,
+    rankDelta: [0, 1, -1, 0, 2, -1, 0][idx] ?? 0,
   }));
 
 export const MOCK_SCHOOL_LEADERBOARD: LeaderboardEntryExtended[] = [
@@ -323,4 +342,12 @@ export const MOCK_GAME_HISTORY: GameHistoryItem[] = [
     rank: 3,
     points: 310,
   },
+];
+
+/** Klasemen tim Rebut Sawah di kelas (poin = total panen tim di sesi Territory Grid). */
+export const MOCK_TEAM_LEADERBOARD: TeamLeaderboardEntry[] = [
+  { id: 'A', name: 'Komering', members: 8, points: 2140, rankDelta: 1, isMine: true },
+  { id: 'C', name: 'Musi', members: 8, points: 2060, rankDelta: -1 },
+  { id: 'B', name: 'Ogan', members: 8, points: 1880, rankDelta: 0 },
+  { id: 'D', name: 'Lematang', members: 8, points: 1720, rankDelta: 0 },
 ];

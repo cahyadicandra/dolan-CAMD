@@ -15,6 +15,7 @@ import type {
   DaftarSiswaBody,
   KelasSiswa,
   MasukSiswaBody,
+  TimId,
 } from '../../types/api';
 import { ApiError, http, setAuthToken } from '../api/http';
 import { ambilToken, hapusToken, simpanToken } from './tokenStore';
@@ -27,6 +28,8 @@ export interface AuthService {
   keluar(): Promise<void>;
   gabungKelas(kodeKelas: string): Promise<AkunSiswa>;
   keluarKelas(): Promise<AkunSiswa>;
+  gabungTim(timId: TimId): Promise<AkunSiswa>;
+  keluarTim(): Promise<AkunSiswa>;
 }
 
 /** Normalisasi kode kelas: huruf besar, tanpa spasi/strip. */
@@ -48,8 +51,8 @@ const apiAuth: AuthService = {
     } catch (err) {
       if (err instanceof ApiError && err.status === 401) {
         await hapusToken();
-        setAuthToken(null);
       }
+      setAuthToken(null);
       return null;
     }
   },
@@ -74,6 +77,12 @@ const apiAuth: AuthService = {
   },
   keluarKelas() {
     return http.delete<AkunSiswa>('/siswa/kelas');
+  },
+  gabungTim(timId) {
+    return http.post<AkunSiswa>('/siswa/tim', { timId });
+  },
+  keluarTim() {
+    return http.delete<AkunSiswa>('/siswa/tim');
   },
 };
 
@@ -151,6 +160,7 @@ const mockAuth: AuthService = {
       nama: nama.trim(),
       email: key,
       kelas: null,
+      tim: null,
       createdAt: new Date().toISOString(),
     };
     db[key] = { akun, sidik: sidik(password) };
@@ -184,7 +194,26 @@ const mockAuth: AuthService = {
     const hit = await akunDariToken();
     if (!hit) throw new ApiError(401, 'Sesi berakhir. Masuk lagi.');
     const rec = hit.db[hit.email];
-    rec.akun = { ...rec.akun, kelas: null };
+    rec.akun = { ...rec.akun, kelas: null, tim: null };
+    await tulisMock(hit.db);
+    return rec.akun;
+  },
+  async gabungTim(timId) {
+    await jeda(200);
+    const hit = await akunDariToken();
+    if (!hit) throw new ApiError(401, 'Sesi berakhir. Masuk lagi.');
+    const rec = hit.db[hit.email];
+    if (!rec.akun.kelas) throw new ApiError(400, 'Gabung ke kelas terlebih dahulu sebelum memilih tim.');
+    rec.akun = { ...rec.akun, tim: timId };
+    await tulisMock(hit.db);
+    return rec.akun;
+  },
+  async keluarTim() {
+    await jeda(200);
+    const hit = await akunDariToken();
+    if (!hit) throw new ApiError(401, 'Sesi berakhir. Masuk lagi.');
+    const rec = hit.db[hit.email];
+    rec.akun = { ...rec.akun, tim: null };
     await tulisMock(hit.db);
     return rec.akun;
   },

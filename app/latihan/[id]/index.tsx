@@ -20,12 +20,17 @@ export default function PracticeDetailScreen() {
   const [loading, setLoading] = useState(true);
 
   const loadDetail = useCallback(async () => {
-    if (!id) return;
+    if (!id) {
+      setLoading(false);
+      return;
+    }
     setLoading(true);
     try {
       const [modules, savedProgress] = await Promise.all([getPracticeModules(), getModuleProgress(id)]);
       setModuleData(modules.find((m) => m.id === id) ?? null);
       setProgress(savedProgress);
+    } catch {
+      setModuleData(null);
     } finally {
       setLoading(false);
     }
@@ -61,8 +66,8 @@ export default function PracticeDetailScreen() {
   }
 
   const questionsCount = getQuestionsForModule(moduleData.id).length;
+  const totalDisplay = questionsCount > 0 ? questionsCount : (progress?.totalQuestions ?? moduleData.totalQuestions);
   const completedCount = progress?.completedQuestions ?? moduleData.completedQuestions;
-  const totalDisplay = progress?.totalQuestions ?? questionsCount;
   const status = progress?.status ?? moduleData.status;
   const bestScore = progress?.bestScore ?? 0;
   const estimatedMinutes = Math.max(2, Math.ceil(questionsCount * 0.5));

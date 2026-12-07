@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useState } from 'react';
 import {
   ActivityIndicator,
   Animated,
@@ -24,6 +24,11 @@ import { arenaService, type SavedSession } from '../../src/services/arenaService
 import type { MaskotId } from '../../src/types/api';
 import { pilihMaskotAcak } from '../../src/utils/maskot';
 
+function formatCodeInput(text: string): string {
+  const digitsOnly = text.replace(/\D/g, '').slice(0, 6);
+  return digitsOnly.length > 3 ? `${digitsOnly.slice(0, 3)} ${digitsOnly.slice(3)}` : digitsOnly;
+}
+
 /**
  * Gabung sesi: `POST /sesi/join { kodeRuang, maskot }` dengan token akun siswa (usulan v0.8).
  * Nama diambil dari akun. Sesi terbuka: siapa pun yang punya kode ruang / QR lobi boleh ikut,
@@ -37,28 +42,14 @@ export default function JoinArenaScreen() {
   const kelas = akun?.kelas ?? null;
   const nama = akun?.nama ?? '';
 
-  const [code, setCode] = useState('');
-  const [maskot, setMaskot] = useState<MaskotId>(() => pilihMaskotAcak());
+  const [savedSession] = useState<SavedSession | null>(() => arenaService.loadSession());
+  const [code, setCode] = useState(() => (params.code ? formatCodeInput(params.code) : ''));
+  const [maskot, setMaskot] = useState<MaskotId>(() => savedSession?.maskot ?? pilihMaskotAcak());
   const [loading, setLoading] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
-  const [savedSession, setSavedSession] = useState<SavedSession | null>(null);
 
   // Animasi shake saat error
-  const [shakeAnim] = useState(new Animated.Value(0));
-
-  useEffect(() => {
-    // Cek param URL atau deep link
-    if (params.code) {
-      handleCodeChange(params.code);
-    }
-
-    // Cek apakah ada sesi aktif sebelumnya untuk rejoin
-    const saved = arenaService.loadSession();
-    if (saved) {
-      setSavedSession(saved);
-      if (saved.maskot) setMaskot(saved.maskot);
-    }
-  }, [params.code]);
+  const [shakeAnim] = useState(() => new Animated.Value(0));
 
   const triggerShake = () => {
     Animated.sequence([
@@ -71,14 +62,7 @@ export default function JoinArenaScreen() {
 
   const handleCodeChange = (text: string) => {
     setErrorMessage(null);
-    // Hanya ambil angka
-    const digitsOnly = text.replace(/\D/g, '').slice(0, 6);
-    // Format 482 913
-    if (digitsOnly.length > 3) {
-      setCode(`${digitsOnly.slice(0, 3)} ${digitsOnly.slice(3)}`);
-    } else {
-      setCode(digitsOnly);
-    }
+    setCode(formatCodeInput(text));
   };
 
   const rawDigits = code.replace(/\s+/g, '');
@@ -103,6 +87,8 @@ export default function JoinArenaScreen() {
       if (res.ok) {
         if (res.room.mode === 'territory') {
           router.replace('/arena/territory/lobby' as any);
+        } else if (res.room.status === 'question') {
+          router.replace('/arena/play' as any);
         } else {
           router.replace('/arena/lobby' as any);
         }
@@ -119,7 +105,7 @@ export default function JoinArenaScreen() {
   };
 
   const handleResumeSession = () => {
-    if (!savedSession) return;
+    if (!savedSession || loading) return;
     handleCodeChange(savedSession.code);
     handleJoin(savedSession.code, savedSession.maskot ?? maskot);
   };
@@ -161,7 +147,11 @@ export default function JoinArenaScreen() {
                   Ada sesi aktif di ruang <Text style={styles.boldText}>{savedSession.code}</Text>
                 </Text>
               </View>
-              <Pressable style={styles.resumeActionBtn} onPress={handleResumeSession}>
+              <Pressable
+                disabled={loading}
+                style={[styles.resumeActionBtn, loading && styles.submitButtonDisabled]}
+                onPress={handleResumeSession}
+              >
                 <Text style={styles.resumeActionText}>Lanjutkan</Text>
               </Pressable>
             </View>

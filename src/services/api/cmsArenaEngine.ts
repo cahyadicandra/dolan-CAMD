@@ -63,8 +63,10 @@ class CmsArenaEngine implements ArenaEngine {
   private hasilTimer: ReturnType<typeof setTimeout> | null = null;
   private leaderboardTimer: ReturnType<typeof setTimeout> | null = null;
   private resultEmittedAt = 0;
+  private resultEmitted = false;
 
   private rank = 0;
+  private previousRank = 0;
   private stats = { benar: 0, dijawab: 0, totalMs: 0 };
 
   on(event: string, handler: (data: any) => void) {
@@ -112,6 +114,9 @@ class CmsArenaEngine implements ArenaEngine {
     this.sambungSocket(res.token, res.sesi.id);
 
     this.bus.emit('room:joined', { room, me: this.me });
+    if (res.sesi.pemain?.length) {
+      this.bus.emit('room:state', { room, players: res.sesi.pemain.map(pemainKePlayer) });
+    }
     return { ok: true, room };
   }
 
@@ -157,7 +162,14 @@ class CmsArenaEngine implements ArenaEngine {
     const s = connectSocket(token);
     this.socket = s;
 
-    s.on('connect', () => s.emit('siswa:join', { sesiId }));
+    s.on('connect', () => {
+      this.bus.emit('connection', 'connected');
+      s.emit('siswa:join', { sesiId });
+    });
+
+    s.on('connect_error', () => {
+      this.bus.emit('connection', 'reconnecting');
+    });
 
     s.on('sesi:pemain', ({ jumlah, pemain }) => {
       if (!this.room) return;
@@ -171,27 +183,35 @@ class CmsArenaEngine implements ArenaEngine {
       this.submitted = null;
       this.reveal = null;
       this.hasil = null;
+      this.resultEmitted = false;
+      this.resultEmittedAt = 0;
       if (this.room) this.room = { ...this.room, status: 'question' };
       this.bus.emit('question:show', this.question);
     });
 
     s.on('soal:reveal', (p) => {
-      if (!this.question || String(p.soalId) !== this.question.id) return;
+      if (!this.question || String(p.soalId) !== this.question.id || this.resultEmitted) return;
       this.reveal = p;
-      if (this.hasil) this.kirimHasil();
-      else this.hasilTimer = setTimeout(() => this.kirimHasil(), TUNGGU_HASIL);
+      if (this.hasil) {
+        this.kirimHasil();
+      } else {
+        if (this.hasilTimer) clearTimeout(this.hasilTimer);
+        this.hasilTimer = setTimeout(() => this.kirimHasil(), TUNGGU_HASIL);
+      }
     });
 
     s.on('jawaban:hasil', (p) => {
-      if (!this.question || String(p.soalId) !== this.question.id) return;
+      if (!this.question || String(p.soalId) !== this.question.id || this.resultEmitted) return;
       this.hasil = p;
       if (this.reveal) this.kirimHasil();
     });
 
     s.on('leaderboard:update', ({ peringkat }) => {
       this.perbaruiPeringkat(peringkat);
-      // beri waktu layar hasil tampil dulu
-      const sisa = Math.max(0, JEDA_HASIL_KE_PERINGKAT - (Date.now() - this.resultEmittedAt));
+      // Jika hasil belum ter-emit, tunggu penuh agar layar hasil tidak tertimpa langsung
+      const sisa = this.resultEmitted
+        ? Math.max(0, JEDA_HASIL_KE_PERINGKAT - (Date.now() - this.resultEmittedAt))
+        : JEDA_HASIL_KE_PERINGKAT;
       if (this.leaderboardTimer) clearTimeout(this.leaderboardTimer);
       this.leaderboardTimer = setTimeout(() => {
         if (!this.me) return;
@@ -225,28 +245,36 @@ class CmsArenaEngine implements ArenaEngine {
     });
 
     s.on('disconnect', () => this.bus.emit('connection', 'reconnecting'));
-    s.io.on('reconnect', () => {
-      this.bus.emit('connection', 'connected');
-      s.emit('siswa:join', { sesiId });
+    s.io.on('reconnect_failed', () => {
+      this.bus.emit('connection', 'disconnected');
+      this.bus.emit('room:error', {
+        reason: 'network',
+        message: 'Koneksi ke ruang terputus. Coba gabung ulang.',
+      });
     });
   }
 
   private perbaruiPeringkat(peringkat: PeringkatItem[]) {
     if (!this.me) return;
+    this.previousRank = this.rank;
     const idx = peringkat.findIndex((p) => String(p.id) === this.me!.id);
     if (idx >= 0) {
       this.rank = idx + 1;
       this.me = { ...this.me, points: peringkat[idx].skor };
+    } else {
+      this.rank = 0;
     }
   }
 
   private kirimHasil() {
+    if (this.resultEmitted) return;
     if (this.hasilTimer) clearTimeout(this.hasilTimer);
     this.hasilTimer = null;
     const q = this.question;
     const r = this.reveal;
     if (!q || !r || !this.me) return;
 
+    this.resultEmitted = true;
     const h = this.hasil;
     const benar = h?.benar ?? false;
     const poin = h?.poin ?? 0;
@@ -269,7 +297,7 @@ class CmsArenaEngine implements ArenaEngine {
       timeSpentSeconds: Math.max(1, Math.round(ms / 1000)),
       totalPoints: skorTotal,
       currentRank: this.rank,
-      previousRank: this.rank,
+      previousRank: this.previousRank,
       explanation: r.pembahasan,
       classStats: distribusiKePersen(r.distribusi),
     };
@@ -295,7 +323,10 @@ class CmsArenaEngine implements ArenaEngine {
     this.submitted = null;
     this.reveal = null;
     this.hasil = null;
+    this.resultEmitted = false;
+    this.resultEmittedAt = 0;
     this.rank = 0;
+    this.previousRank = 0;
     this.stats = { benar: 0, dijawab: 0, totalMs: 0 };
   }
 }

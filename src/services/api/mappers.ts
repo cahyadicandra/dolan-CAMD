@@ -14,6 +14,7 @@ import type {
 import type { AnswerOption, LiveQuestion, Player, Room, RoomMode, RoomStatus } from '../../types/speed';
 import { ambilMaskot, WARNA_MASKOT } from '../../utils/maskot';
 import { hurufUntukTipe, opsiUntukTipe } from '../../utils/soal';
+import { getServerClockOffsetMs } from './http';
 
 export const NAMA_TEMPLATE: Record<TemplateGame, string> = {
   speed_clash: 'Speed Clash',
@@ -86,9 +87,9 @@ export function soalShowKeLiveQuestion(p: SocketEvents['soal:show']): LiveQuesti
     .map((h) => ({ key: h, label: opsi[h] as string }));
 
   const endsAt = Date.parse(p.endsAt);
-  const now = Date.now();
-  // endsAt memakai jam server. Anggap jam HP cukup dekat; startedAt = endsAt - durasi.
-  const startedAt = Number.isFinite(endsAt) ? endsAt - p.durasi * 1000 : now;
+  // Gunakan estimasi jam server dari header HTTP `Date` agar tidak instant-expire jika jam HP meleset.
+  const serverNow = Date.now() + getServerClockOffsetMs();
+  const startedAt = Number.isFinite(endsAt) ? endsAt - p.durasi * 1000 : serverNow;
 
   return {
     id: String(soal.id),
@@ -100,7 +101,7 @@ export function soalShowKeLiveQuestion(p: SocketEvents['soal:show']): LiveQuesti
     options,
     basePoints: 200,
     startedAt,
-    serverNow: now,
+    serverNow,
   };
 }
 

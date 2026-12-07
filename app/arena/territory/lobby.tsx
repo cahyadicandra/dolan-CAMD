@@ -7,8 +7,9 @@ import { MaskotAvatar } from '../../../src/components/ui/MaskotAvatar';
 import { Petak } from '../../../src/components/ui/Petak';
 import { Eyebrow } from '../../../src/components/ui/Typo';
 import { Colors, Fonts, Palette, Radius, Spacing } from '../../../src/constants/theme';
+import { useAuth } from '../../../src/context/AuthContext';
 import { useTerritory } from '../../../src/context/TerritoryContext';
-import { MOCK_PLAYERS_TEAM_A } from '../../../src/data/territory';
+import { getTeamById, getTeamMembersWithUser } from '../../../src/data/teams';
 
 const ATURAN = [
   ['Pilih petak', 'Kapten memilih petak kosong yang bersebelahan dengan sawah tim (bertanda oranye).'],
@@ -18,11 +19,15 @@ const ATURAN = [
 
 export default function TerritoryLobbyScreen() {
   const router = useRouter();
+  const { akun } = useAuth();
   const { teams, myTeamId, mockRole, setMockRole, resetGame } = useTerritory();
 
   const myTeam = teams.find((t) => t.id === myTeamId) || teams[0];
   const otherTeams = teams.filter((t) => t.id !== myTeamId);
-  const myId = mockRole === 'captain' ? 'p-1' : 'p-2';
+  const classTeam = getTeamById(myTeam.id);
+  const members = classTeam
+    ? getTeamMembersWithUser(classTeam, akun ? { nama: akun.nama, tim: myTeam.id } : null).slice(0, 5)
+    : [];
 
   const handleStartGame = () => {
     resetGame();
@@ -53,18 +58,21 @@ export default function TerritoryLobbyScreen() {
           <View style={styles.teamBody}>
             <Text style={styles.teamLabel}>Timmu</Text>
             <Text style={styles.teamName}>{myTeam.name}</Text>
-            <Text style={styles.teamMeta}>{MOCK_PLAYERS_TEAM_A.length} petani</Text>
+            <Text style={styles.teamMeta}>{members.length} petani</Text>
           </View>
+          <Pressable onPress={() => router.push('/tim?ganti=1' as never)} hitSlop={8}>
+            <Text style={styles.changeTeamLink}>Ganti</Text>
+          </Pressable>
         </View>
 
         <View>
-          {MOCK_PLAYERS_TEAM_A.map((p, i) => {
-            const saya = p.id === myId;
+          {members.map((p, i) => {
+            const saya = !!p.isMe;
             return (
-              <View key={p.id} style={[styles.member, i < MOCK_PLAYERS_TEAM_A.length - 1 && styles.divider]}>
-                <MaskotAvatar nama={p.name} size={34} />
+              <View key={p.id} style={[styles.member, i < members.length - 1 && styles.divider]}>
+                <MaskotAvatar nama={p.nama} size={34} />
                 <Text style={[styles.memberName, saya && styles.memberNameMe]} numberOfLines={1}>
-                  {p.name}
+                  {p.nama}
                   {saya ? ' · kamu' : ''}
                 </Text>
                 {p.isCaptain ? <Text style={styles.captain}>Kapten</Text> : null}
@@ -208,6 +216,11 @@ const styles = StyleSheet.create({
     fontFamily: Fonts.body,
     fontSize: 13,
     color: Colors.textSecondary,
+  },
+  changeTeamLink: {
+    fontFamily: Fonts.bodyBold,
+    fontSize: 13,
+    color: Colors.primary,
   },
   member: {
     flexDirection: 'row',

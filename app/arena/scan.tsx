@@ -1,5 +1,5 @@
 import { CameraView, useCameraPermissions } from 'expo-camera';
-import React, { useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   Dimensions,
   Pressable,
@@ -26,10 +26,18 @@ export default function ArenaScanScreen() {
   // Kamera memanggil onBarcodeScanned berkali-kali; kunci setelah QR valid / tunda setelah QR salah
   const lockedRef = useRef(false);
   const lastInvalidRef = useRef<{ data: string; at: number } | null>(null);
+  const toastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
+    };
+  }, []);
 
   const showToast = (msg: string) => {
+    if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
     setToastMessage(msg);
-    setTimeout(() => setToastMessage(null), 3000);
+    toastTimerRef.current = setTimeout(() => setToastMessage(null), 3000);
   };
 
   const processBarcodeData = (rawText: string) => {
@@ -112,7 +120,7 @@ export default function ArenaScanScreen() {
             <View style={[styles.corner, styles.cornerBL]} />
             <View style={[styles.corner, styles.cornerBR]} />
 
-            {!permission?.granted && (
+            {permission !== null && !permission.granted && (
               <View style={styles.scanTargetPlaceholder}>
                 <Ionicons name="camera-outline" size={48} color="rgba(255,255,255,0.35)" />
                 <Text style={styles.permissionText}>

@@ -17,7 +17,7 @@ export function connectSocket(token: string): DolanSocket {
   disconnectSocket();
   socket = io(SOCKET_URL, {
     auth: { token },
-    transports: ['websocket'],
+    transports: ['websocket', 'polling'],
     reconnection: true,
     reconnectionDelay: 1000,
     reconnectionDelayMax: 5000,

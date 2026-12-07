@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useEffect, useState } from 'react';
+import React, { createContext, useCallback, useContext, useEffect, useState } from 'react';
 import { useRouter } from 'expo-router';
 import { arenaService } from '../services/arenaService';
 import type { MaskotId } from '../types/api';
@@ -22,6 +22,8 @@ export interface ArenaContextValue {
   nickname: string;
   playerId: string | null;
   connection: ConnectionState;
+  arenaError: string | null;
+  clearArenaError(): void;
   joinRoom(
     code: string,
     nickname: string,
@@ -48,9 +50,10 @@ export function ArenaProvider({ children }: { children: React.ReactNode }) {
   const [room, setRoom] = useState<Room | null>(null);
   const [me, setMe] = useState<Player | null>(null);
   const [players, setPlayers] = useState<Player[]>([]);
-  const [nickname, setNickname] = useState('');
-  const [playerId, setPlayerId] = useState<string | null>(null);
+  const [nickname, setNickname] = useState(() => arenaService.loadSession()?.nickname ?? '');
+  const [playerId, setPlayerId] = useState<string | null>(() => arenaService.loadSession()?.playerId ?? null);
   const [connection, setConnection] = useState<ConnectionState>('disconnected');
+  const [arenaError, setArenaError] = useState<string | null>(null);
 
   const [question, setQuestion] = useState<LiveQuestion | null>(null);
   const [lastResult, setLastResult] = useState<LiveAnswerResult | null>(null);
@@ -58,14 +61,7 @@ export function ArenaProvider({ children }: { children: React.ReactNode }) {
   const [finishedSummary, setFinishedSummary] = useState<RoomFinishedPayload | null>(null);
   const [answeredKey, setAnsweredKey] = useState<Answer | null>(null);
 
-  useEffect(() => {
-    // Cek apakah ada sesi tersimpan
-    const saved = arenaService.loadSession();
-    if (saved) {
-      setNickname(saved.nickname);
-      setPlayerId(saved.playerId);
-    }
-  }, []);
+  const clearArenaError = useCallback(() => setArenaError(null), []);
 
   useEffect(() => {
     const unsubJoined = arenaService.on('room:joined', ({ room: joinedRoom, me: joinedMe }) => {
@@ -73,28 +69,35 @@ export function ArenaProvider({ children }: { children: React.ReactNode }) {
       setMe(joinedMe);
       setNickname(joinedMe.nickname);
       setPlayerId(joinedMe.id);
+      setArenaError(null);
       setConnection('connected');
     });
 
-    const unsubState = arenaService.on('room:state', ({ room: updatedRoom, players }) => {
+    const unsubState = arenaService.on('room:state', ({ room: updatedRoom, players: updatedPlayers }) => {
       setRoom(updatedRoom);
-      setPlayers(players);
-      if (me) {
-        const currentMe = players.find((p) => p.id === me.id);
-        if (currentMe) setMe(currentMe);
-      }
+      setPlayers(updatedPlayers);
+      // Merge tanpa menimpa skor (sesi:pemain dari CMS tidak membawa skor)
+      setMe((prev) => {
+        if (!prev) return prev;
+        const currentMe = updatedPlayers.find((p: Player) => p.id === prev.id);
+        if (!currentMe) return prev;
+        return {
+          ...prev,
+          ...currentMe,
+          points: Math.max(prev.points, currentMe.points),
+        };
+      });
     });
 
     const unsubQuestion = arenaService.on('question:show', (liveQ) => {
       setQuestion(liveQ);
       setAnsweredKey(null);
+      setArenaError(null);
     });
 
     const unsubResult = arenaService.on('question:result', (result) => {
       setLastResult(result);
-      if (me) {
-        setMe((prev) => (prev ? { ...prev, points: result.totalPoints } : null));
-      }
+      setMe((prev) => (prev ? { ...prev, points: result.totalPoints } : null));
     });
 
     const unsubLeaderboard = arenaService.on('leaderboard:show', (lb) => {
@@ -111,8 +114,13 @@ export function ArenaProvider({ children }: { children: React.ReactNode }) {
       setConnection(state);
     });
 
+    const unsubError = arenaService.on('room:error', (err: { message?: string; reason?: string }) => {
+      setArenaError(err?.message || err?.reason || 'Terjadi gangguan pada sesi.');
+    });
+
     return () => {
       unsubConnection();
+      unsubError();
       unsubJoined();
       unsubState();
       unsubQuestion();
@@ -120,14 +128,23 @@ export function ArenaProvider({ children }: { children: React.ReactNode }) {
       unsubLeaderboard();
       unsubFinished();
     };
-  }, [me]);
+  }, []);
 
   const joinRoom = async (
     code: string,
     name: string,
     extra?: { maskot?: MaskotId; nis?: string },
   ): Promise<{ ok: true; room: Room } | { ok: false; reason: string }> => {
+    // Bersihkan state sesi lama sebelum bergabung ke ruang baru
+    setPlayers([]);
+    setQuestion(null);
+    setLastResult(null);
+    setLeaderboard(null);
+    setFinishedSummary(null);
+    setAnsweredKey(null);
+    setArenaError(null);
     setConnection('connecting');
+
     const res = await arenaService.joinRoom({
       code,
       nickname: name,
@@ -155,6 +172,7 @@ export function ArenaProvider({ children }: { children: React.ReactNode }) {
     setLeaderboard(null);
     setFinishedSummary(null);
     setAnsweredKey(null);
+    setArenaError(null);
     setConnection('disconnected');
   };
 
@@ -177,6 +195,8 @@ export function ArenaProvider({ children }: { children: React.ReactNode }) {
         nickname: nickname || me?.nickname || '',
         playerId,
         connection,
+        arenaError,
+        clearArenaError,
         joinRoom,
         leaveRoom,
         question,
@@ -186,7 +206,7 @@ export function ArenaProvider({ children }: { children: React.ReactNode }) {
         answeredKey,
         submitAnswer,
         score: me?.points ?? 0,
-        rank: lastResult?.currentRank ?? 1,
+        rank: lastResult?.currentRank ?? 0,
       }}
     >
       {children}

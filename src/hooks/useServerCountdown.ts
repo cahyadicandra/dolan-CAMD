@@ -22,42 +22,25 @@ export function useServerCountdown({
     onExpireRef.current = onExpire;
   }, [onExpire]);
 
-  // Hitung offset server terhadap waktu perangkat lokal
-  // offset positif jika jam server lebih maju dari jam HP
-  const offsetRef = useRef(serverNow - Date.now());
-
-  useEffect(() => {
-    offsetRef.current = serverNow - Date.now();
-    expiredTriggeredRef.current = false;
-  }, [startedAt, serverNow]);
-
-  const computeRemaining = () => {
-    const currentServerTime = Date.now() + offsetRef.current;
-    const endServerTime = startedAt + durationSeconds * 1000;
-    const remainingMs = Math.max(0, endServerTime - currentServerTime);
-    const seconds = Math.max(0, Math.ceil(remainingMs / 1000));
-    const totalMs = durationSeconds * 1000;
-    const prog = totalMs > 0 ? Math.min(1, Math.max(0, remainingMs / totalMs)) : 0;
-    const elapsed = Math.max(0, Math.min(durationSeconds, durationSeconds - seconds));
-
-    return {
-      remainingMs,
-      seconds,
-      prog,
-      elapsed,
-    };
-  };
-
-  const initialValues = computeRemaining();
-  const [secondsLeft, setSecondsLeft] = useState(initialValues.seconds);
-  const [progress, setProgress] = useState(initialValues.prog);
-  const [elapsedSeconds, setElapsedSeconds] = useState(initialValues.elapsed);
+  const [secondsLeft, setSecondsLeft] = useState(durationSeconds);
+  const [progress, setProgress] = useState(1);
+  const [elapsedSeconds, setElapsedSeconds] = useState(0);
 
   useEffect(() => {
     if (!active) return;
 
+    const offsetMs = serverNow - Date.now();
+    expiredTriggeredRef.current = false;
+
     const tick = () => {
-      const { remainingMs, seconds, prog, elapsed } = computeRemaining();
+      const currentServerTime = Date.now() + offsetMs;
+      const endServerTime = startedAt + durationSeconds * 1000;
+      const remainingMs = Math.max(0, endServerTime - currentServerTime);
+      const seconds = Math.max(0, Math.ceil(remainingMs / 1000));
+      const totalMs = durationSeconds * 1000;
+      const prog = totalMs > 0 ? Math.min(1, Math.max(0, remainingMs / totalMs)) : 0;
+      const elapsed = Math.max(0, Math.min(durationSeconds, durationSeconds - seconds));
+
       setSecondsLeft(seconds);
       setProgress(prog);
       setElapsedSeconds(elapsed);
@@ -68,9 +51,7 @@ export function useServerCountdown({
       }
     };
 
-    // Evaluasi pertama saat active / params berubah
     tick();
-
     const interval = setInterval(tick, 250);
     return () => clearInterval(interval);
   }, [active, startedAt, durationSeconds, serverNow]);

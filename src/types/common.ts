@@ -1,4 +1,4 @@
-import type { TipeSoal } from './api';
+import type { LevelBloom, TipeSoal } from './api';
 
 export type AnswerKey = 'A' | 'B' | 'C' | 'D';
 
@@ -17,6 +17,8 @@ export interface QuizQuestion {
   question: string;
   /** Tipe soal dari bank soal CMS. Kosong = pilihan_ganda. */
   type?: TipeSoal;
+  /** level berpikir Bloom dari bank soal CMS */
+  levelBloom?: LevelBloom;
   durationSeconds: number;
   options: AnswerOption[];
   correctKey: Answer;

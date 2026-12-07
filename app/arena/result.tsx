@@ -1,7 +1,7 @@
 import { useRouter } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
-import React from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import React, { useEffect } from 'react';
+import { Alert, BackHandler, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Petak } from '../../src/components/ui/Petak';
 import { Eyebrow } from '../../src/components/ui/Typo';
@@ -21,6 +21,24 @@ export default function ArenaResultScreen() {
   const router = useRouter();
   const { lastResult, question, leaveRoom } = useArena();
 
+  useEffect(() => {
+    const sub = BackHandler.addEventListener('hardwareBackPress', () => {
+      Alert.alert('Keluar dari permainan?', 'Kamu akan meninggalkan sesi yang sedang berlangsung.', [
+        { text: 'Batal', style: 'cancel' },
+        {
+          text: 'Keluar',
+          style: 'destructive',
+          onPress: () => {
+            leaveRoom();
+            router.replace('/(tabs)');
+          },
+        },
+      ]);
+      return true;
+    });
+    return () => sub.remove();
+  }, [leaveRoom, router]);
+
   if (!lastResult) {
     return (
       <SafeAreaView style={styles.safeArea}>
@@ -35,7 +53,8 @@ export default function ArenaResultScreen() {
     lastResult;
   const kunci = kunciSebagaiArray(lastResult.correctKey);
   const dipilih = kunciSebagaiArray(lastResult.selectedKey);
-  const naik = previousRank - currentRank;
+  const naik = previousRank > 0 && currentRank > 0 ? previousRank - currentRank : 0;
+  const hasClassStats = !!classStats && Object.keys(classStats).length > 0;
   const opsi = question?.options ?? [];
   const labelKunci = kunci
     .map((k) => {
@@ -70,7 +89,7 @@ export default function ArenaResultScreen() {
         </View>
 
         {/* Distribusi jawaban kelas */}
-        {classStats ? (
+        {hasClassStats && classStats ? (
           <View style={styles.block}>
             <Text style={styles.blockLabel}>Jawaban kelas</Text>
             {(['A', 'B', 'C', 'D'] as AnswerKey[])

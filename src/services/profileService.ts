@@ -145,13 +145,15 @@ function computeInitials(name: string): string {
   return (parts[0][0] + parts[1][0]).toUpperCase();
 }
 
+let badgesStore: BadgeItem[] = MOCK_BADGES.map((b) => ({ ...b }));
+
 /** id akun yang datanya sedang dipakai profileStore */
 let akunTersinkron: number | null = null;
 
 /**
  * Samakan profil dengan akun yang sedang masuk (dipanggil AuthContext tiap akun berubah).
- * Akun baru: identitas diambil dari akun, isian pribadi (bio, mapel favorit) dikosongkan.
- * Akun yang sama: nama panggilan hasil edit tetap, hanya kelas & sekolah yang diperbarui.
+ * Akun baru: identitas diambil dari akun, kustomisasi direset agar tidak bocor dari akun sebelumnya.
+ * Akun yang sama: nama panggilan & kustomisasi tetap, hanya kelas & sekolah yang diperbarui.
  */
 export function sinkronkanAkun(
   akun: { id: number; nama: string; kelas: { nama: string; sekolah: { nama: string } } | null } | null,
@@ -168,9 +170,19 @@ export function sinkronkanAkun(
       id: String(akun.id),
       nickname: panggilan,
       fullName: akun.nama,
-      initials: computeInitials(akun.nama),
+      initials: computeInitials(panggilan),
       bio: '',
+      avatarMode: 'initials',
+      avatarColor: AVATAR_COLORS[0],
+      avatarEmoji: EMOJI_OPTIONS[0],
+      frameId: 'default',
+      cardAccentColor: CARD_ACCENT_COLORS[0],
       favoriteSubjects: [],
+      settings: {
+        soundEnabled: true,
+        vibrationEnabled: true,
+        theme: 'terang',
+      },
     };
   }
   profileStore = {
@@ -208,7 +220,15 @@ export async function updateStudentProfile(
 }
 
 export async function getBadges(): Promise<BadgeItem[]> {
-  return MOCK_BADGES.map((b) => ({ ...b }));
+  return badgesStore.map((b) => ({ ...b }));
+}
+
+export function unlockBadge(badgeId: string): void {
+  badgesStore = badgesStore.map((b) =>
+    b.id === badgeId && !b.unlocked
+      ? { ...b, unlocked: true, unlockedAt: 'Hari ini' }
+      : b,
+  );
 }
 
 export async function getGameHistory(): Promise<GameHistoryItem[]> {

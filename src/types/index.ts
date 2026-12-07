@@ -1,3 +1,17 @@
 export * from './common';
-export * from './home';
+export type {
+  BadgeItem,
+  GameHistoryItem,
+  HomeData,
+  LeaderboardEntry,
+  LeaderboardEntryExtended,
+  LeaderboardPeriod,
+  LeaderboardScope,
+  LiveSession,
+  NotificationItem,
+  PracticeFilter,
+  PracticeModule,
+  PracticeStatusFilter,
+  TeamLeaderboardEntry,
+} from './home';
 export * from './territory';

@@ -1,11 +1,15 @@
-import React from 'react';
+import React, { useEffect } from 'react';
 import {
+  Alert,
+  BackHandler,
+  Pressable,
   ScrollView,
   StyleSheet,
   Text,
   View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { useRouter } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { Ionicons } from '@expo/vector-icons';
 import { Petak } from '../../src/components/ui/Petak';
@@ -14,7 +18,26 @@ import { ambilMaskot } from '../../src/utils/maskot';
 import { useArena } from '../../src/context/ArenaContext';
 
 export default function ArenaLeaderboardScreen() {
-  const { leaderboard, me } = useArena();
+  const router = useRouter();
+  const { leaderboard, me, leaveRoom } = useArena();
+
+  useEffect(() => {
+    const sub = BackHandler.addEventListener('hardwareBackPress', () => {
+      Alert.alert('Keluar dari permainan?', 'Kamu akan meninggalkan sesi yang sedang berlangsung.', [
+        { text: 'Batal', style: 'cancel' },
+        {
+          text: 'Keluar',
+          style: 'destructive',
+          onPress: () => {
+            leaveRoom();
+            router.replace('/(tabs)');
+          },
+        },
+      ]);
+      return true;
+    });
+    return () => sub.remove();
+  }, [leaveRoom, router]);
 
   const topPlayers = leaderboard?.top || [];
   const currentMe = leaderboard?.me || me;
@@ -121,6 +144,16 @@ export default function ArenaLeaderboardScreen() {
             Soal berikutnya segera dimulai
           </Text>
         </View>
+        <Pressable
+          hitSlop={8}
+          onPress={() => {
+            leaveRoom();
+            router.replace('/(tabs)');
+          }}
+          style={styles.exitWrap}
+        >
+          <Text style={styles.exitText}>Keluar dari permainan</Text>
+        </Pressable>
       </ScrollView>
     </SafeAreaView>
   );
@@ -269,5 +302,14 @@ const styles = StyleSheet.create({
     fontFamily: Fonts.display,
     fontSize: 16,
     color: Palette.ink,
+  },
+  exitWrap: {
+    alignSelf: 'center',
+  },
+  exitText: {
+    fontFamily: Fonts.bodySemi,
+    fontSize: 13,
+    color: Colors.textMuted,
+    textDecorationLine: 'underline',
   },
 });
