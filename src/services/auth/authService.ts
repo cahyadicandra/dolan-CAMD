@@ -1,20 +1,19 @@
 /**
- * Akun siswa: daftar sendiri, masuk, lalu gabung kelas dengan kode/QR dari guru.
- * Kontrak REST = usulan v0.8 (docs/INTEGRASI-CMS.md):
- *   POST /siswa/daftar   { nama, email, password } -> { token, akun }
- *   POST /siswa/masuk    { email, password }       -> { token, akun }
- *   GET  /siswa/me                                  -> AkunSiswa
- *   POST /siswa/kelas    { kodeKelas }              -> AkunSiswa (kelas & sekolah terisi)
- *   DELETE /siswa/kelas                             -> AkunSiswa (keluar dari kelas)
+ * Akun siswa: masuk memakai kode kelas dan NIS yang dibuat guru di dashboard DOLAN.
+ * Kontrak REST (docs/API.md):
+ *   POST /mobile/masuk   { kodeKelas, nis } -> { token, siswa: { id, nama, kelas, tim } }
+ *   GET  /mobile/beranda                    -> { siswa, sesiBerlangsung, statistik, latihanTerakhir }
  */
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { USE_MOCK } from '../../config/env';
 import type {
   AkunSiswa,
-  AuthSiswaResponse,
   DaftarSiswaBody,
   KelasSiswa,
   MasukSiswaBody,
+  MobileBerandaResponse,
+  MobileMasukResponse,
+  MobileSiswa,
   TimId,
 } from '../../types/api';
 import { ApiError, http, setAuthToken } from '../api/http';
@@ -37,8 +36,25 @@ export function normalisasiKodeKelas(kode: string) {
   return kode.toUpperCase().replace(/[\s-]/g, '');
 }
 
+function mapMobileSiswaKeAkun(s: MobileSiswa): AkunSiswa {
+  return {
+    id: s.id,
+    nama: s.nama,
+    email: '',
+    kelas: s.kelas
+      ? {
+          id: 0,
+          nama: s.kelas,
+          sekolah: { id: 0, nama: 'SMA Nusantara' },
+        }
+      : null,
+    tim: s.tim ?? null,
+    createdAt: '',
+  };
+}
+
 // ---------------------------------------------------------------------------
-// Dolan-cms
+// DOLAN API
 // ---------------------------------------------------------------------------
 
 const apiAuth: AuthService = {
@@ -47,7 +63,8 @@ const apiAuth: AuthService = {
     if (!token) return null;
     setAuthToken(token);
     try {
-      return await http.get<AkunSiswa>('/siswa/me');
+      const beranda = await http.get<MobileBerandaResponse>('/mobile/beranda');
+      return mapMobileSiswaKeAkun(beranda.siswa);
     } catch (err) {
       if (err instanceof ApiError && err.status === 401) {
         await hapusToken();
@@ -56,33 +73,33 @@ const apiAuth: AuthService = {
       return null;
     }
   },
-  async daftar(body) {
-    const res = await http.post<AuthSiswaResponse>('/siswa/daftar', body);
-    await simpanToken(res.token);
-    setAuthToken(res.token);
-    return res.akun;
+  async daftar() {
+    throw new ApiError(400, 'Akun siswa dibuat oleh guru. Masuk memakai Kode Kelas dan NIS dari gurumu.');
   },
   async masuk(body) {
-    const res = await http.post<AuthSiswaResponse>('/siswa/masuk', body);
+    const kodeKelas = body.kodeKelas.trim().toUpperCase();
+    const nis = body.nis.trim();
+    const res = await http.post<MobileMasukResponse>('/mobile/masuk', { kodeKelas, nis });
     await simpanToken(res.token);
     setAuthToken(res.token);
-    return res.akun;
+    return mapMobileSiswaKeAkun(res.siswa);
   },
   async keluar() {
     await hapusToken();
     setAuthToken(null);
   },
-  gabungKelas(kodeKelas) {
-    return http.post<AkunSiswa>('/siswa/kelas', { kodeKelas: normalisasiKodeKelas(kodeKelas) });
+  async gabungKelas() {
+    const beranda = await http.get<MobileBerandaResponse>('/mobile/beranda');
+    return mapMobileSiswaKeAkun(beranda.siswa);
   },
-  keluarKelas() {
-    return http.delete<AkunSiswa>('/siswa/kelas');
+  async keluarKelas() {
+    throw new ApiError(400, 'Perubahan kelas dikelola oleh guru di dashboard DOLAN.');
   },
-  gabungTim(timId) {
-    return http.post<AkunSiswa>('/siswa/tim', { timId });
+  async gabungTim() {
+    throw new ApiError(400, 'Pembagian tim dikelola oleh guru di dashboard DOLAN.');
   },
-  keluarTim() {
-    return http.delete<AkunSiswa>('/siswa/tim');
+  async keluarTim() {
+    throw new ApiError(400, 'Pembagian tim dikelola oleh guru di dashboard DOLAN.');
   },
 };
 
@@ -106,11 +123,16 @@ export const MOCK_KELAS: Record<string, KelasSiswa> = {
     waliKelas: 'Pak Dimas',
     sekolah: { id: 1, nama: 'SMA Nusantara' },
   },
+  KLS7Q2: {
+    id: 3,
+    nama: 'XI IPA 2',
+    waliKelas: 'Guru Demo',
+    sekolah: { id: 1, nama: 'SMA Nusantara' },
+  },
 };
 
 interface MockRecord {
   akun: AkunSiswa;
-  /** bukan keamanan sungguhan: hanya agar kata sandi tidak tersimpan apa adanya di mode simulasi */
   sidik: string;
 }
 
@@ -135,12 +157,12 @@ async function tulisMock(db: Record<string, MockRecord>) {
   await AsyncStorage.setItem(MOCK_KEY, JSON.stringify(db));
 }
 
-async function akunDariToken(): Promise<{ email: string; db: Record<string, MockRecord> } | null> {
+async function akunDariToken(): Promise<{ key: string; db: Record<string, MockRecord> } | null> {
   const token = await ambilToken();
   if (!token?.startsWith('mock:')) return null;
-  const email = token.slice(5);
+  const key = token.slice(5);
   const db = await bacaMock();
-  return db[email] ? { email, db } : null;
+  return db[key] ? { key, db } : null;
 }
 
 const jeda = (ms: number) => new Promise((r) => setTimeout(r, ms));
@@ -148,7 +170,7 @@ const jeda = (ms: number) => new Promise((r) => setTimeout(r, ms));
 const mockAuth: AuthService = {
   async pulihkan() {
     const hit = await akunDariToken();
-    return hit ? hit.db[hit.email].akun : null;
+    return hit ? hit.db[hit.key].akun : null;
   },
   async daftar({ nama, email, password }) {
     await jeda(300);
@@ -168,13 +190,28 @@ const mockAuth: AuthService = {
     await simpanToken(`mock:${key}`);
     return akun;
   },
-  async masuk({ email, password }) {
+  async masuk({ kodeKelas, nis }) {
     await jeda(300);
-    const key = email.trim().toLowerCase();
-    const rec = (await bacaMock())[key];
-    if (!rec || rec.sidik !== sidik(password)) throw new ApiError(401, 'Email atau kata sandi salah.');
+    const norm = normalisasiKodeKelas(kodeKelas);
+    const kelas = MOCK_KELAS[norm];
+    if (!kelas || !nis.trim()) {
+      throw new ApiError(401, 'Kode kelas atau NIS tidak cocok.');
+    }
+    const key = `${norm}:${nis.trim()}`;
+    const db = await bacaMock();
+    const existing = db[key];
+    const akun: AkunSiswa = existing?.akun ?? {
+      id: 1,
+      nama: nis.trim() === '20261040' ? 'Rara Anggraini' : `Siswa ${nis.trim()}`,
+      email: '',
+      kelas,
+      tim: 'A',
+      createdAt: new Date().toISOString(),
+    };
+    db[key] = { akun, sidik: sidik(nis.trim()) };
+    await tulisMock(db);
     await simpanToken(`mock:${key}`);
-    return rec.akun;
+    return akun;
   },
   async keluar() {
     await hapusToken();
@@ -185,7 +222,7 @@ const mockAuth: AuthService = {
     if (!hit) throw new ApiError(401, 'Sesi berakhir. Masuk lagi.');
     const kelas = MOCK_KELAS[normalisasiKodeKelas(kodeKelas)];
     if (!kelas) throw new ApiError(404, 'Kode kelas tidak ditemukan. Minta guru menampilkan QR kelas lagi.');
-    const rec = hit.db[hit.email];
+    const rec = hit.db[hit.key];
     rec.akun = { ...rec.akun, kelas };
     await tulisMock(hit.db);
     return rec.akun;
@@ -193,7 +230,7 @@ const mockAuth: AuthService = {
   async keluarKelas() {
     const hit = await akunDariToken();
     if (!hit) throw new ApiError(401, 'Sesi berakhir. Masuk lagi.');
-    const rec = hit.db[hit.email];
+    const rec = hit.db[hit.key];
     rec.akun = { ...rec.akun, kelas: null, tim: null };
     await tulisMock(hit.db);
     return rec.akun;
@@ -202,7 +239,7 @@ const mockAuth: AuthService = {
     await jeda(200);
     const hit = await akunDariToken();
     if (!hit) throw new ApiError(401, 'Sesi berakhir. Masuk lagi.');
-    const rec = hit.db[hit.email];
+    const rec = hit.db[hit.key];
     if (!rec.akun.kelas) throw new ApiError(400, 'Gabung ke kelas terlebih dahulu sebelum memilih tim.');
     rec.akun = { ...rec.akun, tim: timId };
     await tulisMock(hit.db);
@@ -212,7 +249,7 @@ const mockAuth: AuthService = {
     await jeda(200);
     const hit = await akunDariToken();
     if (!hit) throw new ApiError(401, 'Sesi berakhir. Masuk lagi.');
-    const rec = hit.db[hit.email];
+    const rec = hit.db[hit.key];
     rec.akun = { ...rec.akun, tim: null };
     await tulisMock(hit.db);
     return rec.akun;

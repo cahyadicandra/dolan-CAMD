@@ -1,7 +1,7 @@
 /**
- * Klien REST untuk Dolan-cms (docs/API.md §1).
- * - Sukses: `{ data }` (list: `{ data, meta }`)
- * - Error : `{ message, errors? }` dengan status 400/401/403/404/409/500
+ * Klien REST untuk DOLAN API (docs/API.md).
+ * - Sukses: `{ data, pesan }`
+ * - Error : `{ data: null, pesan, message?, errors? }` dengan status 400/401/403/404/409/500
  */
 import { API_URL } from '../../config/env';
 import type { ApiErrorBody } from '../../types/api';
@@ -81,10 +81,16 @@ async function request<T>(method: Method, path: string, body?: unknown): Promise
     return undefined as T;
   }
 
-  const json = (await res.json().catch(() => null)) as ({ data: T } & Partial<ApiErrorBody>) | null;
+  const json = (await res.json().catch(() => null)) as
+    | ({ data: T; pesan?: string } & Partial<ApiErrorBody>)
+    | null;
 
   if (!res.ok) {
-    throw new ApiError(res.status, json?.message || `Permintaan gagal (${res.status}).`, json?.errors);
+    throw new ApiError(
+      res.status,
+      json?.pesan || json?.message || `Permintaan gagal (${res.status}).`,
+      json?.errors,
+    );
   }
   if (!json) {
     throw new ApiError(0, 'Respons server tidak valid. Pastikan alamat server benar.');

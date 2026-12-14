@@ -57,6 +57,8 @@ export interface JawabanLatihan {
   nomor: number;
   /** jawaban yang dipilih siswa (untuk payload POST /siswa/latihan/:babId/hasil) */
   opsi?: AnswerKey | AnswerKey[];
+  /** teks kunci jawaban untuk soal isian atau tampilan ringkas */
+  kunciTeks?: string;
   benar: boolean;
   keyakinan: Keyakinan;
   pakaiPetunjuk: boolean;

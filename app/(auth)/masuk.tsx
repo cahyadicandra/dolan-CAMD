@@ -3,28 +3,27 @@ import React, { useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { Field } from '../../src/components/ui/Field';
 import { Tombol } from '../../src/components/ui/Tombol';
+import { USE_MOCK } from '../../src/config/env';
 import { Colors, Fonts, Spacing } from '../../src/constants/theme';
 import { useAuth } from '../../src/context/AuthContext';
 import { AuthShell } from '../../src/features/auth/AuthShell';
 
-const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-
 export default function MasukScreen() {
   const router = useRouter();
   const { masuk } = useAuth();
-  const [email, setEmail] = useState('');
-  const [password, setPassword] = useState('');
+  const [kodeKelas, setKodeKelas] = useState('');
+  const [nis, setNis] = useState('');
   const [loading, setLoading] = useState(false);
   const [galat, setGalat] = useState<string | null>(null);
 
-  const valid = EMAIL.test(email.trim()) && password.length > 0;
+  const valid = kodeKelas.trim().length > 0 && nis.trim().length > 0;
 
   const kirim = async () => {
     if (!valid || loading) return;
     setLoading(true);
     setGalat(null);
     try {
-      await masuk({ email: email.trim(), password });
+      await masuk({ kodeKelas: kodeKelas.trim().toUpperCase(), nis: nis.trim() });
       router.replace('/(tabs)');
     } catch (err) {
       setGalat(err instanceof Error ? err.message : 'Gagal masuk. Coba lagi.');
@@ -36,14 +35,20 @@ export default function MasukScreen() {
   return (
     <AuthShell
       title="Masuk"
-      subtitle="Lanjut main dan latihan bareng kelasmu."
+      subtitle="Masukkan kode kelas dan NIS yang diberikan gurumu."
       footer={
-        <Text style={styles.footerText}>
-          Belum punya akun?{' '}
-          <Link href="/(auth)/daftar" replace style={styles.link}>
-            Daftar
-          </Link>
-        </Text>
+        USE_MOCK ? (
+          <Text style={styles.footerText}>
+            Belum punya akun?{' '}
+            <Link href="/(auth)/daftar" replace style={styles.link}>
+              Daftar
+            </Link>
+          </Text>
+        ) : (
+          <Text style={styles.footerText}>
+            Belum terdaftar? Minta gurumu menambahkan NIS di dashboard DOLAN.
+          </Text>
+        )
       }
     >
       {galat ? (
@@ -53,32 +58,31 @@ export default function MasukScreen() {
       ) : null}
 
       <Field
-        label="Email"
-        value={email}
+        label="Kode kelas"
+        value={kodeKelas}
         onChangeText={(t) => {
-          setEmail(t);
+          setKodeKelas(t.toUpperCase());
           setGalat(null);
         }}
-        placeholder="nama@email.com"
-        keyboardType="email-address"
-        autoCapitalize="none"
-        autoComplete="email"
-        textContentType="emailAddress"
+        placeholder="KLS-7Q2"
+        autoCapitalize="characters"
+        autoCorrect={false}
         returnKeyType="next"
+        hint="Contoh demo: KLS-7Q2"
       />
       <Field
-        label="Kata sandi"
-        value={password}
+        label="NIS"
+        value={nis}
         onChangeText={(t) => {
-          setPassword(t);
+          setNis(t);
           setGalat(null);
         }}
-        placeholder="Kata sandimu"
-        secret
-        autoComplete="current-password"
-        textContentType="password"
+        placeholder="20261040"
+        autoCapitalize="none"
+        autoCorrect={false}
         returnKeyType="go"
         onSubmitEditing={kirim}
+        hint="Contoh demo: 20261040"
       />
 
       <Tombol label="Masuk" onPress={kirim} disabled={!valid} loading={loading} />
@@ -101,6 +105,7 @@ const styles = StyleSheet.create({
     fontFamily: Fonts.body,
     fontSize: 14,
     color: Colors.textSecondary,
+    lineHeight: 20,
   },
   link: {
     fontFamily: Fonts.bodyBold,

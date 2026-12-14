@@ -17,6 +17,8 @@ import { useAuth } from '../../src/context/AuthContext';
 import { Colors, Radius, Shadows, Spacing, Fonts, Palette } from '../../src/constants/theme';
 import { getTeamById } from '../../src/data/teams';
 import { ProfileAvatar } from '../../src/features/profile/components/ProfileAvatar';
+import { USE_MOCK } from '../../src/config/env';
+import { getBerandaData, getProfileStats } from '../../src/services/homeService';
 import {
   getBadges,
   getGameHistory,
@@ -39,14 +41,38 @@ export default function ProfilScreen() {
   const loadProfileData = useCallback(async () => {
     // pastikan profil sudah memakai akun terbaru sebelum dibaca
     sinkronkanAkun(akun);
-    const [p, b, h] = await Promise.all([
+    const [p, b, h, stats, beranda] = await Promise.all([
       getStudentProfile(),
       getBadges(),
       getGameHistory(),
+      USE_MOCK ? Promise.resolve(null) : getProfileStats().catch(() => null),
+      USE_MOCK ? Promise.resolve(null) : getBerandaData().catch(() => null),
     ]);
-    setProfile(p);
+    if (stats) {
+      setProfile({
+        ...p,
+        weeklyPoints: stats.weeklyPoints,
+        classRank: stats.classRank,
+        accuracyPercent: stats.accuracyPercent,
+        totalGames: (beranda?.statistik.latihanSelesai ?? 0) + (beranda?.statistik.sesiDiikuti ?? 0),
+      });
+    } else {
+      setProfile(p);
+    }
     setBadges(b);
-    setHistory(h);
+    if (beranda) {
+      setHistory(
+        beranda.latihanTerakhir.map((l) => ({
+          id: String(l.percobaanId),
+          dateLabel: l.selesaiAt ?? l.mulaiAt,
+          mode: 'Latihan Mandiri',
+          title: l.kuisJudul,
+          points: l.skor ?? 0,
+        })),
+      );
+    } else {
+      setHistory(h);
+    }
   }, [akun]);
 
   useFocusEffect(

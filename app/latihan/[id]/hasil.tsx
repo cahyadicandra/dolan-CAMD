@@ -195,10 +195,13 @@ export default function PracticeResultScreen() {
           const q = soal.find((s) => s.id === j?.questionId);
           if (!j || !q) return null;
           const kunci = kunciSebagaiArray(q.correctKey);
-          const labelKunci = q.options
-            .filter((o) => kunci.includes(o.key))
-            .map((o) => `${o.key} · ${o.label}`)
-            .join(', ');
+          const labelKunci =
+            q.options.length > 0
+              ? q.options
+                  .filter((o) => kunci.includes(o.key))
+                  .map((o) => `${o.key} · ${o.label}`)
+                  .join(', ')
+              : (j.kunciTeks ?? '-');
           const yakin = PILIHAN_KEYAKINAN.find((k) => k.value === j.keyakinan)?.label;
           return (
             <View key={n} style={styles.detail}>

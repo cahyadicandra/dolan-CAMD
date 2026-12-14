@@ -21,6 +21,7 @@ export interface PracticeModule {
   totalQuestions: number;
   completedQuestions: number;
   status: 'lanjutkan' | 'baru' | 'selesai';
+  bestScore?: number | null;
   accentBg: string;
   accentText: string;
 }

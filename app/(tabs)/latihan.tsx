@@ -178,7 +178,7 @@ export default function LatihanScreen() {
                 item={item}
                 level={rentangLevel(item.id)}
                 kesulitan={kesulitanModul(item.id)}
-                nilaiTerbaik={progress[item.id]?.bestScore}
+                nilaiTerbaik={item.bestScore ?? progress[item.id]?.bestScore}
                 onPress={() => buka(item.id)}
               />
             ))}

@@ -65,11 +65,12 @@ export default function PracticeDetailScreen() {
     );
   }
 
-  const questionsCount = getQuestionsForModule(moduleData.id).length;
+  const localCount = getQuestionsForModule(moduleData.id).length;
+  const questionsCount = localCount > 0 ? localCount : moduleData.totalQuestions;
   const totalDisplay = questionsCount > 0 ? questionsCount : (progress?.totalQuestions ?? moduleData.totalQuestions);
   const completedCount = progress?.completedQuestions ?? moduleData.completedQuestions;
   const status = progress?.status ?? moduleData.status;
-  const bestScore = progress?.bestScore ?? 0;
+  const bestScore = Math.max(progress?.bestScore ?? 0, moduleData.bestScore ?? 0);
   const estimatedMinutes = Math.max(2, Math.ceil(questionsCount * 0.5));
   const done = Math.min(completedCount, totalDisplay);
   const progressRatio = totalDisplay > 0 ? done / totalDisplay : 0;
