@@ -50,6 +50,8 @@ class CmsArenaEngine implements ArenaEngine {
       playerCount: 1,
       sesiId: res.sesi.id,
       template,
+      isSessionActive: res.sesi.status === 'berlangsung',
+      isRestOnly: true,
     };
 
     const nama = payload.nickname || 'Siswa';

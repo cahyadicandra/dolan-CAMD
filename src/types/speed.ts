@@ -20,6 +20,10 @@ export interface Room {
   sesiId?: number;
   /** template asli dari CMS */
   template?: TemplateGame;
+  /** true jika sesi berstatus berlangsung di API saat bergabung */
+  isSessionActive?: boolean;
+  /** true jika terhubung ke API v1 tanpa Socket.io realtime */
+  isRestOnly?: boolean;
 }
 
 export interface Player {

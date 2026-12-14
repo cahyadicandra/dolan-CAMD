@@ -91,8 +91,18 @@ export default function ArenaLobbyScreen() {
         <View style={styles.waiting}>
           <Animated.View style={[styles.waitingDot, { opacity: pulse }]} />
           <View style={styles.waitingBody}>
-            <Text style={styles.waitingTitle}>Menunggu guru menekan Mulai</Text>
-            <Text style={styles.waitingSub}>Soal pertama akan muncul di HP dan smartboard bersamaan.</Text>
+            <Text style={styles.waitingTitle}>
+              {room?.isSessionActive
+                ? 'Sesi sedang berlangsung di smartboard'
+                : room?.isRestOnly
+                  ? 'Kamu sudah bergabung ke sesi'
+                  : 'Menunggu guru menekan Mulai'}
+            </Text>
+            <Text style={styles.waitingSub}>
+              {room?.isRestOnly
+                ? `Kamu tercatat sebagai peserta${me?.teamId ? ` (Tim ${me.teamId})` : ''}. Ikuti soal yang ditampilkan guru di layar smartboard.`
+                : 'Soal pertama akan muncul di HP dan smartboard bersamaan.'}
+            </Text>
           </View>
         </View>
 
