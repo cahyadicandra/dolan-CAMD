@@ -37,9 +37,11 @@ export function AnswerOptionCard({ option, onSelect, disabled = false, selected 
         <View style={[styles.keyBox, selected && styles.keyBoxSelected]}>
           <Text style={[styles.key, selected && styles.keySelected]}>{option.key}</Text>
         </View>
-        <Text style={styles.label} numberOfLines={4} adjustsFontSizeToFit minimumFontScale={0.7}>
-          {option.label}
-        </Text>
+        <View style={styles.labelWrap}>
+          <Text style={styles.label} numberOfLines={4} adjustsFontSizeToFit minimumFontScale={0.45}>
+            {option.label}
+          </Text>
+        </View>
       </Petak>
     </Pressable>
   );
@@ -56,7 +58,6 @@ const styles = StyleSheet.create({
     flex: 1,
     minHeight: 120,
     padding: 14,
-    justifyContent: 'space-between',
   },
   selectedRing: {
     ...StyleSheet.absoluteFill,
@@ -65,9 +66,12 @@ const styles = StyleSheet.create({
     borderColor: Palette.ink,
   },
   keyBox: {
-    width: 38,
-    height: 38,
-    borderRadius: 11,
+    position: 'absolute',
+    top: 12,
+    left: 12,
+    width: 34,
+    height: 34,
+    borderRadius: 10,
     backgroundColor: 'rgba(18, 15, 43, 0.18)',
     alignItems: 'center',
     justifyContent: 'center',
@@ -77,16 +81,24 @@ const styles = StyleSheet.create({
   },
   key: {
     fontFamily: Fonts.display,
-    fontSize: 20,
+    fontSize: 18,
     color: Palette.ink,
   },
   keySelected: {
     color: Palette.text,
   },
+  labelWrap: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingTop: 26,
+    paddingHorizontal: 4,
+  },
   label: {
-    fontFamily: Fonts.bodyExtra,
-    fontSize: 19,
-    lineHeight: 23,
+    fontFamily: Fonts.display,
+    fontSize: 34,
+    lineHeight: 40,
+    textAlign: 'center',
     color: Palette.ink,
   },
 });
