@@ -41,6 +41,8 @@ export interface Player {
 export type LiveQuestion = Omit<QuizQuestion, 'correctKey' | 'explanation'> & {
   startedAt: number;
   serverNow: number;
+  isIsian?: boolean;
+  apiOpsiIdByKey?: Partial<Record<AnswerKey, number>>;
 };
 
 export interface LiveAnswerResult {
@@ -48,6 +50,7 @@ export interface LiveAnswerResult {
   selectedKey: Answer | null;
   isCorrect: boolean;
   correctKey: Answer;
+  correctKeyText?: string;
   earnedPoints: number;
   timeSpentSeconds: number;
   totalPoints: number;
@@ -97,6 +100,7 @@ export interface RoomStatePayload {
 export interface AnswerSubmitPayload {
   questionId: string;
   key: Answer | null;
+  isian?: string;
   answeredInMs: number;
 }
 

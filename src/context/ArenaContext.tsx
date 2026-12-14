@@ -37,7 +37,7 @@ export interface ArenaContextValue {
   leaderboard: LeaderboardShowPayload | null;
   finishedSummary: RoomFinishedPayload | null;
   answeredKey: Answer | null;
-  submitAnswer(key: Answer | null, answeredInMs: number): void;
+  submitAnswer(key: Answer | null, answeredInMs: number, isian?: string): void;
 
   // Nilai pembantu (derived values)
   score: number;
@@ -176,12 +176,13 @@ export function ArenaProvider({ children }: { children: React.ReactNode }) {
     setConnection('disconnected');
   };
 
-  const submitAnswer = (key: Answer | null, answeredInMs: number) => {
+  const submitAnswer = (key: Answer | null, answeredInMs: number, isian?: string) => {
     if (!question) return;
     setAnsweredKey(key);
     arenaService.submitAnswer({
       questionId: question.id,
       key,
+      isian,
       answeredInMs,
     });
   };
@@ -230,7 +231,7 @@ export function useSpeedArenaEvents() {
   const { room } = useArena();
 
   useEffect(() => {
-    if (room?.mode !== 'speed') return;
+    if (!room || (room.mode !== 'speed' && !room.isRestOnly)) return;
 
     const unsubQ = arenaService.on('question:show', () => {
       router.replace('/arena/play');
@@ -254,5 +255,5 @@ export function useSpeedArenaEvents() {
       unsubLb();
       unsubFin();
     };
-  }, [room?.mode, router]);
+  }, [room, router]);
 }

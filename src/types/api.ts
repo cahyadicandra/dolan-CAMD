@@ -373,3 +373,35 @@ export interface MobilePeringkatResponse {
   siswa: MobilePeringkatSiswa[];
   tim: MobilePeringkatTim[];
 }
+
+export interface MobileSesiStatusResponse {
+  sesi: {
+    id: number;
+    nama: string;
+    template: 'speed_clash' | 'rebut_sawah';
+    mode: ModeSesi;
+    status: 'draf' | 'terjadwal' | 'berlangsung' | 'selesai';
+    kodeRoom: string;
+    jumlahSoal: number;
+    kuisJudul: string;
+  };
+  indeks: number;
+  total: number;
+  tampilJawaban: boolean;
+  mulaiSoalAt: number;
+  serverNow: number;
+  soal: MobileSoalItem | null;
+  sudahDijawab: boolean;
+  reveal: {
+    soalId: number;
+    kunciHuruf: HurufOpsi | null;
+    kunciTeks: string;
+    pembahasan: string | null;
+    distribusi: Partial<Record<HurufOpsi, number>>;
+    benar: boolean;
+    poin: number;
+    pilihanSaya: string | null;
+  } | null;
+  peserta: { siswaId: number; nama: string; tim: TimId; poin: number }[];
+  ringkasanSaya: { dijawab: number; benar: number; rataMs: number };
+}

@@ -5,6 +5,7 @@ import {
   Pressable,
   StyleSheet,
   Text,
+  TextInput,
   View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -28,25 +29,27 @@ function ArenaQuestionStage({
   nickname: string;
   score: number;
   arenaError: string | null;
-  submitAnswer: (key: Answer | null, answeredInMs: number) => void;
+  submitAnswer: (key: Answer | null, answeredInMs: number, isian?: string) => void;
 }) {
   const [selectedKey, setSelectedKey] = useState<AnswerKey | null>(null);
   const [multiKeys, setMultiKeys] = useState<AnswerKey[]>([]);
+  const [isianText, setIsianText] = useState('');
   const [hasSubmitted, setHasSubmitted] = useState(false);
   const startTimeRef = useRef(0);
   const isMulti = question.type === 'pilihan_ganda_kompleks';
+  const isIsian = Boolean(question.isIsian);
 
   useEffect(() => {
     startTimeRef.current = Date.now();
   }, []);
 
   const handleSubmit = useCallback(
-    (key: Answer | null) => {
+    (key: Answer | null, isian?: string) => {
       if (hasSubmitted) return;
       const elapsedMs = startTimeRef.current > 0 ? Date.now() - startTimeRef.current : 0;
       setHasSubmitted(true);
       if (!Array.isArray(key)) setSelectedKey(key);
-      submitAnswer(key, elapsedMs);
+      submitAnswer(key, elapsedMs, isian);
     },
     [hasSubmitted, submitAnswer],
   );
@@ -83,27 +86,56 @@ function ArenaQuestionStage({
       ) : null}
 
       {/* View Soal & Pilihan Jawaban */}
-      <QuestionView
-        question={{
-          question: question.question,
-          index: question.index,
-          total: question.total,
-          options: question.options,
-        }}
-        mode="live"
-        theme="arena"
-        selectedKey={selectedKey}
-        multi={isMulti}
-        selectedKeys={multiKeys}
-        typeHint={question.type ? keteranganTipe(question.type) : undefined}
-        disabled={hasSubmitted || isExpired}
-        secondsLeft={secondsLeft}
-        progress={progress}
-        onSelect={(key) => {
-          if (!isMulti) return handleSubmit(key);
-          setMultiKeys((prev) => (prev.includes(key) ? prev.filter((k) => k !== key) : [...prev, key]));
-        }}
-      />
+      {isIsian ? (
+        <View style={styles.isianCard}>
+          <Text style={styles.isianQuestion}>{question.question}</Text>
+          <TextInput
+            value={isianText}
+            onChangeText={setIsianText}
+            editable={!hasSubmitted && !isExpired}
+            placeholder="Ketik jawaban singkatmu..."
+            placeholderTextColor={Colors.arenaTextSecondary}
+            style={styles.isianInput}
+            autoCapitalize="none"
+            autoCorrect={false}
+          />
+          {!hasSubmitted && (
+            <Pressable
+              disabled={isianText.trim().length === 0 || isExpired}
+              onPress={() => handleSubmit(null, isianText.trim())}
+              style={({ pressed }) => [
+                styles.sendButton,
+                (isianText.trim().length === 0 || isExpired) && styles.sendButtonDisabled,
+                pressed && styles.sendButtonPressed,
+              ]}
+            >
+              <Text style={styles.sendButtonText}>Kirim jawaban</Text>
+            </Pressable>
+          )}
+        </View>
+      ) : (
+        <QuestionView
+          question={{
+            question: question.question,
+            index: question.index,
+            total: question.total,
+            options: question.options,
+          }}
+          mode="live"
+          theme="arena"
+          selectedKey={selectedKey}
+          multi={isMulti}
+          selectedKeys={multiKeys}
+          typeHint={question.type ? keteranganTipe(question.type) : undefined}
+          disabled={hasSubmitted || isExpired}
+          secondsLeft={secondsLeft}
+          progress={progress}
+          onSelect={(key) => {
+            if (!isMulti) return handleSubmit(key);
+            setMultiKeys((prev) => (prev.includes(key) ? prev.filter((k) => k !== key) : [...prev, key]));
+          }}
+        />
+      )}
 
       {isMulti && !hasSubmitted && (
         <Pressable
@@ -125,7 +157,9 @@ function ArenaQuestionStage({
       {hasSubmitted && (
         <View style={styles.submittedBanner}>
           <Text style={styles.submittedBannerTitle}>
-            {selectedKey || (isMulti && multiKeys.length) ? 'Jawaban terkirim' : 'Waktu habis'}
+            {selectedKey || (isMulti && multiKeys.length) || (isIsian && isianText.trim().length > 0)
+              ? 'Jawaban terkirim'
+              : 'Waktu habis'}
           </Text>
           <Text style={styles.submittedBannerSub}>
             Menunggu teman lain & pembahasan di smartboard...
@@ -299,5 +333,27 @@ const styles = StyleSheet.create({
     fontSize: 12,
     textAlign: 'center',
     lineHeight: 18,
+  },
+  isianCard: {
+    flex: 1,
+    gap: Spacing.lg,
+    paddingTop: Spacing.md,
+  },
+  isianQuestion: {
+    fontFamily: Fonts.display,
+    fontSize: 24,
+    lineHeight: 30,
+    color: Colors.arenaTextPrimary,
+  },
+  isianInput: {
+    backgroundColor: Colors.arenaSurface,
+    borderWidth: 1,
+    borderColor: Colors.arenaBorder,
+    borderRadius: Radius.lg,
+    paddingHorizontal: Spacing.lg,
+    paddingVertical: 14,
+    fontFamily: Fonts.bodySemi,
+    fontSize: 16,
+    color: Colors.arenaTextPrimary,
   },
 });

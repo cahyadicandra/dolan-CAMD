@@ -56,12 +56,15 @@ export default function ArenaResultScreen() {
   const naik = previousRank > 0 && currentRank > 0 ? previousRank - currentRank : 0;
   const hasClassStats = !!classStats && Object.keys(classStats).length > 0;
   const opsi = question?.options ?? [];
-  const labelKunci = kunci
-    .map((k) => {
-      const o = opsi.find((x) => x.key === k);
-      return o ? `${k} · ${o.label}` : k;
-    })
-    .join('   ');
+  const labelKunci =
+    opsi.length > 0
+      ? kunci
+          .map((k) => {
+            const o = opsi.find((x) => x.key === k);
+            return o ? `${k} · ${o.label}` : k;
+          })
+          .join('   ')
+      : (lastResult.correctKeyText ?? '-');
 
   return (
     <SafeAreaView style={styles.safeArea}>

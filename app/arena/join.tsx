@@ -85,7 +85,7 @@ export default function JoinArenaScreen() {
     try {
       const res = await joinRoom(cleanCode, nama, { maskot: targetMaskot });
       if (res.ok) {
-        if (res.room.mode === 'territory') {
+        if (res.room.mode === 'territory' && !res.room.isRestOnly) {
           router.replace('/arena/territory/lobby' as any);
         } else if (res.room.status === 'question') {
           router.replace('/arena/play' as any);
