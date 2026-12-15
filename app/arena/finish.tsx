@@ -1,3 +1,4 @@
+import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import React, { useCallback, useEffect } from 'react';
@@ -12,6 +13,12 @@ import type { Player } from '../../src/types/speed';
 
 const TINGGI = [116, 88, 66];
 const WARNA = [Palette.tileB, Palette.tileA, Palette.tileC];
+
+function predikatAkurasi(accuracyPercent: number): string {
+  if (accuracyPercent >= 80) return 'Luar biasa!';
+  if (accuracyPercent >= 50) return 'Kerja bagus!';
+  return 'Terus berlatih!';
+}
 
 export default function ArenaFinishScreen() {
   const router = useRouter();
@@ -76,7 +83,12 @@ export default function ArenaFinishScreen() {
 
         {summary ? (
           <View style={styles.mine}>
-            <Text style={styles.mineLabel}>Hasilmu</Text>
+            <View style={styles.mineHeader}>
+              <Text style={styles.mineLabel}>Hasilmu</Text>
+              <View style={styles.predicateBadge}>
+                <Text style={styles.predicateText}>{predikatAkurasi(summary.accuracyPercent)}</Text>
+              </View>
+            </View>
             <View style={styles.mineRow}>
               <View style={styles.mineItem}>
                 <Text style={[styles.mineValue, { color: Colors.primary }]}>
@@ -102,6 +114,14 @@ export default function ArenaFinishScreen() {
                 <Text style={styles.mineCaption}>akurasi</Text>
               </View>
             </View>
+            {summary.averageTimeSeconds > 0 ? (
+              <View style={styles.avgTimeRow}>
+                <Ionicons name="time-outline" size={14} color={Colors.textSecondary} />
+                <Text style={styles.avgTimeText}>
+                  Rata-rata {summary.averageTimeSeconds} dtk/soal
+                </Text>
+              </View>
+            ) : null}
           </View>
         ) : null}
 
@@ -184,11 +204,28 @@ const styles = StyleSheet.create({
     borderTopWidth: StyleSheet.hairlineWidth,
     borderTopColor: Colors.borderStrong,
   },
+  mineHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: Spacing.sm,
+  },
   mineLabel: {
     fontFamily: Fonts.display,
     fontSize: 22,
     letterSpacing: -0.4,
     color: Colors.textPrimary,
+  },
+  predicateBadge: {
+    backgroundColor: Colors.primaryLight,
+    borderRadius: Radius.pill,
+    paddingHorizontal: Spacing.md,
+    paddingVertical: Spacing.xs,
+  },
+  predicateText: {
+    fontFamily: Fonts.bodyBold,
+    fontSize: 13,
+    color: Colors.primary,
   },
   mineRow: {
     flexDirection: 'row',
@@ -210,6 +247,16 @@ const styles = StyleSheet.create({
   mineCaption: {
     fontFamily: Fonts.bodyMedium,
     fontSize: 12,
+    color: Colors.textSecondary,
+  },
+  avgTimeRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+  },
+  avgTimeText: {
+    fontFamily: Fonts.bodyMedium,
+    fontSize: 13,
     color: Colors.textSecondary,
   },
   finishButton: {

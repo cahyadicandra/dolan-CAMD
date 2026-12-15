@@ -7,7 +7,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { MaskotAvatar } from '../../src/components/ui/MaskotAvatar';
 import { Eyebrow } from '../../src/components/ui/Typo';
 import { USE_MOCK } from '../../src/config/env';
-import { Colors, Fonts, Radius, Spacing } from '../../src/constants/theme';
+import { Colors, Fonts, Palette, Radius, Spacing } from '../../src/constants/theme';
 import { useArena } from '../../src/context/ArenaContext';
 import { getBerandaData } from '../../src/services/homeService';
 
@@ -15,6 +15,13 @@ const NAMA_MODE: Record<string, string> = {
   speed_clash: 'Speed Clash',
   territory_grid: 'Territory Grid',
   coin_wager: 'Coin Wager',
+};
+
+const WARNA_TIM: Record<string, string> = {
+  A: Palette.tileA,
+  B: Palette.tileB,
+  C: Palette.tileC,
+  D: Palette.tileD,
 };
 
 export default function ArenaLobbyScreen() {
@@ -85,6 +92,7 @@ export default function ArenaLobbyScreen() {
     id: p.id,
     name: p.nickname,
     maskot: p.maskot,
+    teamId: p.teamId,
     isMe: p.id === me?.id,
   }));
   const jumlah = room?.playerCount ?? participants.length;
@@ -138,16 +146,29 @@ export default function ArenaLobbyScreen() {
           <Text style={styles.sectionCount}>{participants.length}</Text>
         </View>
         <View style={styles.grid}>
-          {participants.map((p) => (
-            <View key={p.id} style={styles.person}>
-              <View style={[styles.ring, p.isMe && styles.ringMe]}>
-                <MaskotAvatar maskot={p.maskot} nama={p.name} size={52} />
+          {participants.map((p) => {
+            const teamColor = p.teamId ? WARNA_TIM[p.teamId] : undefined;
+            return (
+              <View key={p.id} style={styles.person}>
+                <View style={[styles.ring, p.isMe && styles.ringMe]}>
+                  <MaskotAvatar maskot={p.maskot} nama={p.name} size={52} />
+                </View>
+                <Text numberOfLines={1} style={[styles.personName, p.isMe && styles.personNameMe]}>
+                  {p.isMe ? 'Kamu' : p.name.split(' ')[0]}
+                </Text>
+                {p.teamId ? (
+                  <View style={[styles.teamBadge, teamColor ? { borderColor: teamColor } : undefined]}>
+                    <Text
+                      numberOfLines={1}
+                      style={[styles.teamBadgeText, teamColor ? { color: teamColor } : undefined]}
+                    >
+                      Tim {p.teamId}
+                    </Text>
+                  </View>
+                ) : null}
               </View>
-              <Text numberOfLines={1} style={[styles.personName, p.isMe && styles.personNameMe]}>
-                {p.isMe ? 'Kamu' : p.name.split(' ')[0]}
-              </Text>
-            </View>
-          ))}
+            );
+          })}
         </View>
       </ScrollView>
 
@@ -295,6 +316,19 @@ const styles = StyleSheet.create({
   personNameMe: {
     fontFamily: Fonts.bodyBold,
     color: Colors.primary,
+  },
+  teamBadge: {
+    paddingHorizontal: 7,
+    paddingVertical: 2,
+    borderRadius: Radius.pill,
+    borderWidth: 1,
+    borderColor: Colors.borderStrong,
+    backgroundColor: Colors.surface,
+  },
+  teamBadgeText: {
+    fontFamily: Fonts.bodyBold,
+    fontSize: 10,
+    color: Colors.textSecondary,
   },
   footer: {
     flexDirection: 'row',
