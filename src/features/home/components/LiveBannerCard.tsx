@@ -57,7 +57,9 @@ export function LiveBannerCard({ session, onJoinPress, onPracticePress }: LiveBa
             <Animated.View style={[styles.liveDot, { opacity: pulse }]} />
             <Text style={styles.liveText}>Live di kelasmu</Text>
           </View>
-          <Text style={styles.count}>{session.joinedCount} di lobi</Text>
+          <Text style={styles.count}>
+            {session.joinedCount === 0 ? 'Siap diikuti' : `${session.joinedCount} di lobi`}
+          </Text>
         </View>
 
         <Text style={styles.title} numberOfLines={2}>

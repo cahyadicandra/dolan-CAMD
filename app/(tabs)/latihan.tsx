@@ -1,3 +1,4 @@
+import { Ionicons } from '@expo/vector-icons';
 import { useFocusEffect, useRouter } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import React, { useCallback, useMemo, useState } from 'react';
@@ -8,6 +9,7 @@ import {
   ScrollView,
   StyleSheet,
   Text,
+  TextInput,
   View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -31,6 +33,7 @@ export default function LatihanScreen() {
   const [error, setError] = useState<string | null>(null);
   const [refreshing, setRefreshing] = useState(false);
   const [mapel, setMapel] = useState('Semua');
+  const [cari, setCari] = useState('');
 
   const loadModules = useCallback(async () => {
     try {
@@ -63,10 +66,15 @@ export default function LatihanScreen() {
 
   const tampil = useMemo(() => {
     const urutan = { lanjutkan: 0, baru: 1, selesai: 2 } as const;
+    const kata = cari.trim().toLowerCase();
     return modules
-      .filter((m) => mapel === 'Semua' || m.subject === mapel)
+      .filter((m) => {
+        if (mapel !== 'Semua' && m.subject !== mapel) return false;
+        if (!kata) return true;
+        return m.title.toLowerCase().includes(kata) || m.subject.toLowerCase().includes(kata);
+      })
       .sort((a, b) => urutan[a.status] - urutan[b.status]);
-  }, [modules, mapel]);
+  }, [modules, mapel, cari]);
 
   // Latihan terakhir yang belum selesai (paling banyak progresnya)
   const terakhir = useMemo(
@@ -115,6 +123,29 @@ export default function LatihanScreen() {
             );
           })}
         </ScrollView>
+
+        <View style={styles.searchBox}>
+          <Ionicons name="search-outline" size={18} color={Colors.textSecondary} />
+          <TextInput
+            value={cari}
+            onChangeText={setCari}
+            placeholder="Cari judul atau mapel..."
+            placeholderTextColor={Colors.textMuted}
+            style={styles.searchInput}
+            returnKeyType="search"
+            autoCorrect={false}
+          />
+          {cari.length > 0 ? (
+            <Pressable
+              onPress={() => setCari('')}
+              hitSlop={8}
+              accessibilityRole="button"
+              accessibilityLabel="Hapus pencarian"
+            >
+              <Ionicons name="close-circle" size={18} color={Colors.textSecondary} />
+            </Pressable>
+          ) : null}
+        </View>
 
         {terakhir ? (
           <Pressable onPress={() => router.push(`/latihan/${terakhir.id}/main` as never)}>
@@ -169,7 +200,11 @@ export default function LatihanScreen() {
             </Pressable>
           </View>
         ) : tampil.length === 0 ? (
-          <Text style={styles.empty}>Belum ada latihan untuk {mapel}.</Text>
+          <Text style={styles.empty}>
+            {cari.trim()
+              ? `Tidak ada latihan yang cocok dengan "${cari.trim()}".`
+              : `Belum ada latihan untuk ${mapel}.`}
+          </Text>
         ) : (
           <View style={styles.list}>
             {tampil.map((item) => (
@@ -239,6 +274,24 @@ const styles = StyleSheet.create({
   },
   chipTextActive: {
     color: INK,
+  },
+  searchBox: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: Spacing.sm,
+    backgroundColor: Colors.surface,
+    borderWidth: 1,
+    borderColor: Colors.borderStrong,
+    borderRadius: Radius.md,
+    paddingHorizontal: Spacing.md,
+    paddingVertical: 10,
+  },
+  searchInput: {
+    flex: 1,
+    paddingVertical: 0,
+    fontFamily: Fonts.body,
+    fontSize: 14,
+    color: Colors.textPrimary,
   },
   pressedDown: {
     transform: [{ translateY: 2 }],
