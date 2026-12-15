@@ -1,9 +1,10 @@
 import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   Alert,
+  BackHandler,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -82,21 +83,27 @@ export default function EditProfilScreen() {
     return null;
   }, [nickname]);
 
+  const textError = useMemo(() => {
+    if (containsProfanity(fullName) || containsProfanity(bio)) {
+      return 'Gunakan kata yang sopan pada nama lengkap dan bio.';
+    }
+    return null;
+  }, [fullName, bio]);
+
   const hasChanges = useMemo(() => {
     if (!initial) return false;
+    const favA = [...favoriteSubjects].sort().join('|');
+    const favB = [...initial.favoriteSubjects].sort().join('|');
     return (
       avatarMode !== initial.avatarMode ||
       avatarColor !== initial.avatarColor ||
       avatarEmoji !== initial.avatarEmoji ||
       frameId !== initial.frameId ||
-      nickname !== initial.nickname ||
-      fullName !== initial.fullName ||
-      className !== initial.className ||
-      schoolName !== initial.schoolName ||
-      bio !== initial.bio ||
+      nickname.trim() !== initial.nickname.trim() ||
+      fullName.trim() !== initial.fullName.trim() ||
+      bio.trim() !== initial.bio.trim() ||
       cardAccentColor !== initial.cardAccentColor ||
-      JSON.stringify(favoriteSubjects) !==
-        JSON.stringify(initial.favoriteSubjects)
+      favA !== favB
     );
   }, [
     avatarColor,
@@ -104,18 +111,16 @@ export default function EditProfilScreen() {
     avatarMode,
     bio,
     cardAccentColor,
-    className,
     favoriteSubjects,
     frameId,
     fullName,
     initial,
     nickname,
-    schoolName,
   ]);
 
-  const canSave = hasChanges && !nicknameError && !saving;
+  const canSave = hasChanges && !nicknameError && !textError && !saving;
 
-  const handleClose = () => {
+  const handleClose = useCallback(() => {
     if (!hasChanges) {
       router.back();
       return;
@@ -128,7 +133,16 @@ export default function EditProfilScreen() {
         { text: 'Buang', style: 'destructive', onPress: () => router.back() },
       ],
     );
-  };
+  }, [hasChanges, router]);
+
+  useEffect(() => {
+    const sub = BackHandler.addEventListener('hardwareBackPress', () => {
+      if (!hasChanges) return false;
+      handleClose();
+      return true;
+    });
+    return () => sub.remove();
+  }, [hasChanges, handleClose]);
 
   const handleToggleSubject = (subject: string) => {
     setFavoriteSubjects((prev) =>
@@ -149,8 +163,6 @@ export default function EditProfilScreen() {
         frameId,
         nickname: nickname.trim(),
         fullName: fullName.trim(),
-        className: className.trim(),
-        schoolName: schoolName.trim(),
         bio: bio.trim(),
         favoriteSubjects,
         cardAccentColor,
@@ -158,6 +170,11 @@ export default function EditProfilScreen() {
       Alert.alert('Berhasil', 'Profil diperbarui.', [
         { text: 'OK', onPress: () => router.back() },
       ]);
+    } catch (err) {
+      Alert.alert(
+        'Gagal menyimpan',
+        err instanceof Error ? err.message : 'Coba lagi beberapa saat.',
+      );
     } finally {
       setSaving(false);
     }
@@ -347,32 +364,30 @@ export default function EditProfilScreen() {
           <TextInput
             value={fullName}
             onChangeText={setFullName}
+            maxLength={40}
             style={styles.input}
             placeholder="Nama lengkap"
             placeholderTextColor={Colors.textMuted}
           />
+          {textError ? <Text style={styles.errorText}>{textError}</Text> : null}
         </View>
 
         <View style={styles.twoCol}>
           <View style={[styles.section, styles.flex1]}>
-            <Text style={styles.label}>Kelas</Text>
-            <TextInput
-              value={className}
-              onChangeText={setClassName}
-              style={styles.input}
-              placeholder="XII IPA 2"
-              placeholderTextColor={Colors.textMuted}
-            />
+            <Text style={styles.label}>Kelas (dari QR guru)</Text>
+            <View style={[styles.input, { opacity: 0.6 }]}>
+              <Text style={{ fontFamily: Fonts.bodyMedium, fontSize: 14, color: Colors.textSecondary }}>
+                {className || 'Belum gabung kelas'}
+              </Text>
+            </View>
           </View>
           <View style={[styles.section, styles.flex1]}>
             <Text style={styles.label}>Sekolah</Text>
-            <TextInput
-              value={schoolName}
-              onChangeText={setSchoolName}
-              style={styles.input}
-              placeholder="SMA Nusantara"
-              placeholderTextColor={Colors.textMuted}
-            />
+            <View style={[styles.input, { opacity: 0.6 }]}>
+              <Text style={{ fontFamily: Fonts.bodyMedium, fontSize: 14, color: Colors.textSecondary }}>
+                {schoolName || '–'}
+              </Text>
+            </View>
           </View>
         </View>
 

@@ -3,6 +3,7 @@ import React, { useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { Field } from '../../src/components/ui/Field';
 import { Tombol } from '../../src/components/ui/Tombol';
+import { USE_MOCK } from '../../src/config/env';
 import { Colors, Fonts, Spacing } from '../../src/constants/theme';
 import { useAuth } from '../../src/context/AuthContext';
 import { AuthShell } from '../../src/features/auth/AuthShell';
@@ -19,6 +20,25 @@ export default function DaftarScreen() {
   const [dicoba, setDicoba] = useState(false);
   const [loading, setLoading] = useState(false);
   const [galat, setGalat] = useState<string | null>(null);
+
+  if (!USE_MOCK) {
+    return (
+      <AuthShell
+        title="Akun dari guru"
+        subtitle="Akun siswa didaftarkan oleh guru di dashboard DOLAN. Gunakan Kode Kelas dan NIS untuk masuk."
+        footer={
+          <Text style={styles.footerText}>
+            Sudah punya Kode Kelas & NIS?{' '}
+            <Link href="/(auth)/masuk" replace style={styles.link}>
+              Masuk
+            </Link>
+          </Text>
+        }
+      >
+        <Tombol label="Kembali ke halaman masuk" onPress={() => router.replace('/(auth)/masuk')} />
+      </AuthShell>
+    );
+  }
 
   const galatNama = nama.trim().length < 3 ? 'Nama minimal 3 huruf.' : null;
   const galatEmail = !EMAIL.test(email.trim()) ? 'Format email belum benar.' : null;

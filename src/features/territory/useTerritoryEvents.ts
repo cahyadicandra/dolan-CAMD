@@ -27,5 +27,5 @@ export function useTerritoryEvents() {
     } else if (turn.phase === 'reveal') {
       router.replace('/arena/territory/reveal');
     }
-  }, [turn.season, turn.phase, turn.teamId, myTeamId]);
+  }, [turn.season, turn.totalSeasons, turn.phase, turn.teamId, myTeamId, router]);
 }

@@ -1,39 +1,59 @@
 import { useRouter } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Colors, Fonts, Radius, Spacing } from '../../../src/constants/theme';
 import { useTerritory } from '../../../src/context/TerritoryContext';
-import { applyBotActionToGrid, simulateBotTurn } from '../../../src/features/territory/mockScenario';
+import { simulateBotTurn } from '../../../src/features/territory/mockScenario';
 import { TeamScoreList } from '../../../src/features/territory/TeamScoreList';
 import { TeamTurnBanner } from '../../../src/features/territory/TeamTurnBanner';
 import { TerritoryGrid } from '../../../src/features/territory/TerritoryGrid';
 
 export default function TerritoryWatchScreen() {
   const router = useRouter();
-  const { grid, teams, turn, myTeamId, proceedToNextTurn } = useTerritory();
+  const { grid, teams, turn, myTeamId, applyBotClaim, proceedToNextTurn } = useTerritory();
 
   const currentActiveTeam = teams.find((t) => t.id === turn.teamId) || teams[1];
   const [botMessage, setBotMessage] = useState<string | null>(null);
+  const [simulating, setSimulating] = useState(false);
+  const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (timerRef.current) clearTimeout(timerRef.current);
+    };
+  }, []);
 
   const handleSimulateBotTurn = () => {
+    if (simulating) return;
+    setSimulating(true);
+    const isLastSeason = turn.season >= turn.totalSeasons;
     const action = simulateBotTurn(grid, turn.teamId);
     if (action) {
-      applyBotActionToGrid(grid, action);
+      if (action.isCorrect) {
+        applyBotClaim(turn.teamId, action.pickedTile.row, action.pickedTile.col);
+      }
       setBotMessage(
         `${currentActiveTeam.name.replace(/^Tim /, '')} memilih baris ${action.pickedTile.row + 1}, kolom ${
           action.pickedTile.col + 1
         } dan ${action.isCorrect ? 'berhasil panen.' : 'gagal panen.'}`,
       );
+    } else {
+      setBotMessage(`${currentActiveTeam.name.replace(/^Tim /, '')} tidak memiliki petak tersedia.`);
     }
-    setTimeout(() => {
+    timerRef.current = setTimeout(() => {
       proceedToNextTurn();
       setBotMessage(null);
+      setSimulating(false);
+      if (isLastSeason) {
+        router.replace('/arena/territory/finish');
+      }
     }, 1200);
   };
 
   const isMyTeamTurn = turn.teamId === myTeamId;
+  const isFinished = turn.season > turn.totalSeasons;
 
   return (
     <SafeAreaView style={styles.safeArea}>
@@ -57,7 +77,14 @@ export default function TerritoryWatchScreen() {
       </ScrollView>
 
       <View style={styles.footer}>
-        {isMyTeamTurn ? (
+        {isFinished ? (
+          <Pressable
+            style={({ pressed }) => [styles.primaryBtn, pressed && styles.pressed]}
+            onPress={() => router.replace('/arena/territory/finish')}
+          >
+            <Text style={styles.primaryText}>Lihat hasil akhir</Text>
+          </Pressable>
+        ) : isMyTeamTurn ? (
           <Pressable
             style={({ pressed }) => [styles.primaryBtn, pressed && styles.pressed]}
             onPress={() => router.replace('/arena/territory/pick')}
@@ -66,11 +93,18 @@ export default function TerritoryWatchScreen() {
           </Pressable>
         ) : (
           <Pressable
-            style={({ pressed }) => [styles.secondaryBtn, pressed && styles.pressed]}
+            disabled={simulating}
+            style={({ pressed }) => [
+              styles.secondaryBtn,
+              simulating && styles.disabledBtn,
+              pressed && !simulating && styles.pressed,
+            ]}
             onPress={handleSimulateBotTurn}
           >
             <Text style={styles.secondaryText}>
-              Simulasikan giliran {currentActiveTeam.name.replace(/^Tim /, '')}
+              {simulating
+                ? 'Menjalankan giliran lawan…'
+                : `Simulasikan giliran ${currentActiveTeam.name.replace(/^Tim /, '')}`}
             </Text>
           </Pressable>
         )}
@@ -138,5 +172,8 @@ const styles = StyleSheet.create({
   },
   pressed: {
     transform: [{ translateY: 2 }],
+  },
+  disabledBtn: {
+    opacity: 0.45,
   },
 });

@@ -198,12 +198,16 @@ export interface KelasSiswa {
   waliKelas?: string;
 }
 
+export type TimId = 'A' | 'B' | 'C' | 'D';
+
 /** Akun yang dibuat siswa sendiri. `kelas` kosong sampai siswa memindai QR kelas dari guru. */
 export interface AkunSiswa {
   id: number;
   nama: string;
   email: string;
   kelas: KelasSiswa | null;
+  /** Tim Rebut Sawah di dalam kelas (`A`–`D`), `null` jika belum bergabung. */
+  tim?: TimId | null;
   createdAt: string;
 }
 
@@ -219,10 +223,185 @@ export interface DaftarSiswaBody {
 }
 
 export interface MasukSiswaBody {
-  email: string;
-  password: string;
+  kodeKelas: string;
+  nis: string;
 }
 
 export interface GabungKelasBody {
   kodeKelas: string;
+}
+
+// ---------- Kontrak DOLAN Mobile API (/api/mobile/*) ----------
+
+export interface MobileSiswa {
+  id: number;
+  nama: string;
+  kelas: string;
+  tim: TimId;
+}
+
+export interface MobileMasukResponse {
+  token: string;
+  siswa: MobileSiswa;
+}
+
+export interface MobileSesiBerlangsung {
+  id: number;
+  nama: string;
+  template: 'speed_clash' | 'rebut_sawah';
+  mode: ModeSesi;
+  kodeRoom: string;
+  mulaiAt: string | null;
+  kuisJudul: string;
+}
+
+export interface MobileStatistik {
+  jumlahJawaban: number;
+  akurasi: number;
+  latihanSelesai: number;
+  sesiDiikuti: number;
+  poinSesi: number;
+}
+
+export interface MobileLatihanTerakhir {
+  percobaanId: number;
+  kuisId: number;
+  kuisJudul: string;
+  skor: number | null;
+  mulaiAt: string;
+  selesaiAt: string | null;
+}
+
+export interface MobileBerandaResponse {
+  siswa: MobileSiswa;
+  sesiBerlangsung: MobileSesiBerlangsung[];
+  statistik: MobileStatistik;
+  latihanTerakhir: MobileLatihanTerakhir[];
+}
+
+export interface MobileSesiGabungResponse {
+  sesi: {
+    id: number;
+    nama: string;
+    template: 'speed_clash' | 'rebut_sawah';
+    mode: ModeSesi;
+    status: 'draf' | 'terjadwal' | 'berlangsung' | 'selesai';
+    kodeRoom: string;
+    jumlahSoal: number;
+    kuisJudul: string;
+  };
+  peserta: {
+    tim: TimId;
+    poin: number;
+  };
+}
+
+export interface MobileLatihanItem {
+  id: number;
+  judul: string;
+  mapel: string;
+  bab: string | null;
+  kelasSasaran: string | null;
+  jumlahSoal: number;
+  skorTerakhir: number | null;
+}
+
+export interface MobileOpsiItem {
+  id: number;
+  huruf: HurufOpsi;
+  teks: string;
+}
+
+export interface MobileSoalItem {
+  id: number;
+  tipe: 'pilihan_ganda' | 'benar_salah' | 'isian';
+  teks: string;
+  bloom: LevelBloom;
+  durasiDetik: number;
+  opsi: MobileOpsiItem[];
+}
+
+export interface MobileMulaiLatihanResponse {
+  percobaanId: number;
+  kuisId: number;
+  kuisJudul: string;
+  soal: MobileSoalItem[];
+}
+
+export interface MobileJawabResponse {
+  benar: boolean;
+  kunciHuruf: HurufOpsi | null;
+  kunciTeks: string;
+  pembahasan: string | null;
+  poin: number;
+  percobaanSelesai: boolean;
+}
+
+export interface MobileHasilLatihanResponse {
+  percobaanId: number;
+  kuisId: number;
+  kuisJudul: string;
+  skor: number;
+  selesai: boolean;
+  jumlahSoal: number;
+  jumlahDijawab: number;
+  jumlahBenar: number;
+  akurasi: number;
+  akurasiBloom: Partial<Record<LevelBloom, number>>;
+  nomorSalah: number[];
+  belumDijawab: number[];
+}
+
+export interface MobilePeringkatSiswa {
+  peringkat: number;
+  id: number;
+  nama: string;
+  tim: TimId;
+  poin: number;
+  saya: boolean;
+}
+
+export interface MobilePeringkatTim {
+  peringkat: number;
+  tim: TimId;
+  poin: number;
+  jumlahSiswa: number;
+}
+
+export interface MobilePeringkatResponse {
+  periode: 'minggu' | 'bulan';
+  siswa: MobilePeringkatSiswa[];
+  tim: MobilePeringkatTim[];
+}
+
+export interface MobileSesiStatusResponse {
+  sesi: {
+    id: number;
+    nama: string;
+    template: 'speed_clash' | 'rebut_sawah';
+    mode: ModeSesi;
+    status: 'draf' | 'terjadwal' | 'berlangsung' | 'selesai';
+    kodeRoom: string;
+    jumlahSoal: number;
+    kuisJudul: string;
+  };
+  indeks: number;
+  total: number;
+  tampilJawaban: boolean;
+  mulaiSoalAt: number;
+  serverNow: number;
+  soal: MobileSoalItem | null;
+  sudahDijawab: boolean;
+  reveal: {
+    soalId: number;
+    kunciHuruf: HurufOpsi | null;
+    kunciTeks: string;
+    pembahasan: string | null;
+    distribusi: Partial<Record<HurufOpsi, number>>;
+    benar: boolean;
+    poin: number;
+    pilihanSaya: string | null;
+  } | null;
+  peserta: { siswaId: number; nama: string; tim: TimId; poin: number }[];
+  ringkasanSaya: { dijawab: number; benar: number; rataMs: number };
 }

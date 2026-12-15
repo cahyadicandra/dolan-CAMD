@@ -1,6 +1,6 @@
 import { useRouter } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Alert, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Petak } from '../../../src/components/ui/Petak';
@@ -40,35 +40,40 @@ export default function TerritoryDiscussScreen() {
 
   // Pilihan yang akan dikirim kapten (default: suara terbanyak)
   const [captainSelectedKey, setCaptainSelectedKey] = useState<AnswerKey | null>(null);
+  const activeCaptainKey = captainSelectedKey ?? suggestedOptionKey;
+  const activeKeyRef = useRef<AnswerKey>(activeCaptainKey || 'A');
+  const submittedRef = useRef(false);
 
   useEffect(() => {
-    if (suggestedOptionKey && !captainSelectedKey) {
-      setCaptainSelectedKey(suggestedOptionKey);
-    }
-  }, [suggestedOptionKey]);
+    activeKeyRef.current = activeCaptainKey || 'A';
+  }, [activeCaptainKey]);
+
+  const handleFinalSubmit = useCallback(
+    (keyToSubmit: AnswerKey) => {
+      if (submittedRef.current) return;
+      submittedRef.current = true;
+      submitFinalAnswer(keyToSubmit);
+      router.replace('/arena/territory/reveal');
+    },
+    [submitFinalAnswer, router],
+  );
 
   useEffect(() => {
+    let remaining = 40;
     const timer = setInterval(() => {
-      setSecondsLeft((prev) => {
-        if (prev <= 1) {
-          clearInterval(timer);
-          // Waktu habis: otomatis kirim suara terbanyak
-          handleFinalSubmit(captainSelectedKey || suggestedOptionKey || 'A');
-          return 0;
-        }
-        return prev - 1;
-      });
+      remaining = Math.max(0, remaining - 1);
+      setSecondsLeft(remaining);
+      if (remaining <= 0) {
+        clearInterval(timer);
+        // Waktu habis: otomatis kirim suara terbanyak
+        handleFinalSubmit(activeKeyRef.current);
+      }
     }, 1000);
     return () => clearInterval(timer);
-  }, [captainSelectedKey, suggestedOptionKey]);
-
-  const handleFinalSubmit = (keyToSubmit: AnswerKey) => {
-    submitFinalAnswer(keyToSubmit);
-    router.replace('/arena/territory/reveal');
-  };
+  }, [handleFinalSubmit]);
 
   const onPressSubmitCaptain = () => {
-    const keyToSubmit = captainSelectedKey || myVote || suggestedOptionKey;
+    const keyToSubmit = activeCaptainKey || myVote;
     if (!keyToSubmit) return;
     if (suggestedOptionKey && keyToSubmit !== suggestedOptionKey) {
       Alert.alert(
@@ -95,7 +100,7 @@ export default function TerritoryDiscussScreen() {
   }
 
   const urgent = secondsLeft <= 10;
-  const kirimKey = captainSelectedKey || myVote || suggestedOptionKey;
+  const kirimKey = activeCaptainKey || myVote;
   const petak =
     question.tileRow !== undefined ? `baris ${question.tileRow + 1}, kolom ${(question.tileCol || 0) + 1}` : 'petak';
 
@@ -123,7 +128,7 @@ export default function TerritoryDiscussScreen() {
         <View style={styles.options}>
           {question.options.map((opt) => {
             const pilihanku = myVote === opt.key;
-            const dikirim = isCaptain && captainSelectedKey === opt.key;
+            const dikirim = isCaptain && activeCaptainKey === opt.key;
             const saran = suggestedOptionKey === opt.key;
             const jumlah = votes[opt.key] || 0;
             const siapa = voters[opt.key] || [];

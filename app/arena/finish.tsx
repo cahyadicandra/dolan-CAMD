@@ -1,7 +1,7 @@
 import { useRouter } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
-import React from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import React, { useCallback, useEffect } from 'react';
+import { BackHandler, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { MaskotAvatar } from '../../src/components/ui/MaskotAvatar';
 import { Petak } from '../../src/components/ui/Petak';
@@ -28,10 +28,18 @@ export default function ArenaFinishScreen() {
     podium[2] && { p: podium[2], rank: 3 },
   ].filter(Boolean) as { p: Player; rank: number }[];
 
-  const handleFinish = () => {
+  const handleFinish = useCallback(() => {
     leaveRoom();
     router.replace('/(tabs)');
-  };
+  }, [leaveRoom, router]);
+
+  useEffect(() => {
+    const sub = BackHandler.addEventListener('hardwareBackPress', () => {
+      handleFinish();
+      return true;
+    });
+    return () => sub.remove();
+  }, [handleFinish]);
 
   return (
     <SafeAreaView style={styles.safeArea}>

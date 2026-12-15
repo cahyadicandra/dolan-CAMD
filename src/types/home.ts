@@ -21,6 +21,7 @@ export interface PracticeModule {
   totalQuestions: number;
   completedQuestions: number;
   status: 'lanjutkan' | 'baru' | 'selesai';
+  bestScore?: number | null;
   accentBg: string;
   accentText: string;
 }
@@ -85,4 +86,14 @@ export interface HomeData {
   liveSessions: LiveSession[];
   practiceModules: PracticeModule[];
   unreadNotificationsCount: number;
+}
+
+export interface TeamLeaderboardEntry {
+  /** huruf tim A–D, sama dengan warna petak */
+  id: 'A' | 'B' | 'C' | 'D';
+  name: string;
+  members: number;
+  points: number;
+  rankDelta?: number;
+  isMine?: boolean;
 }

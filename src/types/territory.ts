@@ -1,4 +1,4 @@
-import { AnswerKey, AnswerOption, QuizQuestion } from './index';
+import { AnswerKey, QuizQuestion } from './index';
 
 export type TeamId = 'A' | 'B' | 'C' | 'D';
 

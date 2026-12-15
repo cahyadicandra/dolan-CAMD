@@ -52,20 +52,26 @@ export default function SplashScreen() {
   }, [animDone, status, router]);
 
   useEffect(() => {
-    Animated.timing(enter, {
+    const enterAnim = Animated.timing(enter, {
       toValue: 1,
       duration: 600,
       easing: Easing.out(Easing.cubic),
       useNativeDriver: true,
-    }).start();
-    Animated.timing(progress, {
+    });
+    const progressAnim = Animated.timing(progress, {
       toValue: 1,
       duration: 1800,
       easing: Easing.inOut(Easing.quad),
       useNativeDriver: false,
-    }).start(({ finished }) => {
+    });
+    enterAnim.start();
+    progressAnim.start(({ finished }) => {
       if (finished) setAnimDone(true);
     });
+    return () => {
+      enterAnim.stop();
+      progressAnim.stop();
+    };
   }, [enter, progress]);
 
   const progressWidth = progress.interpolate({

@@ -39,3 +39,11 @@ yarn-error.*
 # generated native folders
 /ios
 /android
+
+# local editor & tooling
+.claude/
+.cursor/
+.gemini/
+.vscode/
+AGENTS.md
+CLAUDE.md

@@ -15,8 +15,11 @@ interface LiveBannerCardProps {
 export function LiveBannerCard({ session, onJoinPress, onPracticePress }: LiveBannerCardProps) {
   const [pulse] = useState(() => new Animated.Value(1));
 
+  const sessionId = session?.id ?? null;
+
   useEffect(() => {
-    if (!session) return;
+    if (!sessionId) return;
+    pulse.setValue(1);
     const loop = Animated.loop(
       Animated.sequence([
         Animated.timing(pulse, { toValue: 0.3, duration: 700, useNativeDriver: true }),
@@ -24,8 +27,11 @@ export function LiveBannerCard({ session, onJoinPress, onPracticePress }: LiveBa
       ]),
     );
     loop.start();
-    return () => loop.stop();
-  }, [pulse, session]);
+    return () => {
+      loop.stop();
+      pulse.setValue(1);
+    };
+  }, [pulse, sessionId]);
 
   if (!session) {
     return (
@@ -51,7 +57,9 @@ export function LiveBannerCard({ session, onJoinPress, onPracticePress }: LiveBa
             <Animated.View style={[styles.liveDot, { opacity: pulse }]} />
             <Text style={styles.liveText}>Live di kelasmu</Text>
           </View>
-          <Text style={styles.count}>{session.joinedCount} di lobi</Text>
+          <Text style={styles.count}>
+            {session.joinedCount === 0 ? 'Siap diikuti' : `${session.joinedCount} di lobi`}
+          </Text>
         </View>
 
         <Text style={styles.title} numberOfLines={2}>

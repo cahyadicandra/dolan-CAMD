@@ -1,19 +1,17 @@
 /**
- * Mesin arena yang tersambung ke Dolan-cms (docs/API.md v0.7).
+ * Mesin arena yang tersambung ke DOLAN API (REST polling).
  *
  * Alur:
- *  1. POST /sesi/join { kodeRuang, maskot } + token akun -> { token, sesi, siswa }
- *  2. socket io(url, { auth: { token } }) lalu emit `siswa:join { sesiId }`
- *  3. Event server diterjemahkan ke event internal app:
- *       sesi:pemain        -> room:state
- *       soal:show          -> question:show
- *       soal:reveal + jawaban:hasil -> question:result
- *       leaderboard:update -> leaderboard:show (setelah layar hasil sempat tampil)
- *       sesi:end           -> room:finished
- *       error              -> room:error
+ *  1. POST /mobile/sesi/gabung { kodeRoom } -> { sesi, peserta }
+ *  2. Polling GET /mobile/sesi/:id/status setiap 1.5 detik:
+ *       - status 'berlangsung' + soal baru -> emit `question:show` (pindah ke /arena/play)
+ *       - tampilJawaban = true + reveal    -> emit `question:result` (pindah ke /arena/result)
+ *       - status 'selesai'                 -> emit `room:finished` (pindah ke /arena/finish)
+ *  3. submitAnswer -> POST /mobile/sesi/:id/jawab
  */
-import type { MaskotId, PeringkatItem, SesiGame, SocketEvents } from '../../types/api';
+import type { MobileSesiGabungResponse, MobileSesiStatusResponse } from '../../types/api';
 import type {
+  AnswerKey,
   AnswerSubmitPayload,
   LiveAnswerResult,
   LiveQuestion,
@@ -22,50 +20,25 @@ import type {
   RoomJoinPayload,
 } from '../../types/speed';
 import { isMaskotId, pilihMaskotAcak } from '../../utils/maskot';
-import { bentukJawaban, kunciSebagaiArray } from '../../utils/soal';
 import type { ArenaEngine, JoinResult } from '../arenaEngine';
 import { Emitter } from '../arenaEngine';
 import { ApiError, http } from './http';
-import {
-  distribusiKePersen,
-  pemainKePlayer,
-  peringkatKePlayer,
-  sesiKeRoom,
-  soalShowKeLiveQuestion,
-  warnaUntuk,
-} from './mappers';
-import { connectSocket, disconnectSocket, type DolanSocket } from './socket';
+import { distribusiKePersen, formatKodeRuang, warnaUntuk } from './mappers';
 
-/** Jeda layar hasil sebelum pindah ke papan peringkat (ms). */
-const JEDA_HASIL_KE_PERINGKAT = 3500;
-/** Batas tunggu `jawaban:hasil` setelah `soal:reveal` (ms). */
-const TUNGGU_HASIL = 800;
-
-interface JoinResponseBody {
-  token: string;
-  sesi: SesiGame;
-  siswa: { id: number; nama: string };
-}
-
-type Reveal = SocketEvents['soal:reveal'];
-type Hasil = SocketEvents['jawaban:hasil'];
+const POLL_MS = 1500;
 
 class CmsArenaEngine implements ArenaEngine {
   private bus = new Emitter();
-  private socket: DolanSocket | null = null;
   private room: Room | null = null;
   private me: Player | null = null;
+  private pollTimer: ReturnType<typeof setInterval> | null = null;
 
   private question: LiveQuestion | null = null;
   private submitted: { key: AnswerSubmitPayload['key']; ms: number } | null = null;
-  private reveal: Reveal | null = null;
-  private hasil: Hasil | null = null;
-  private hasilTimer: ReturnType<typeof setTimeout> | null = null;
-  private leaderboardTimer: ReturnType<typeof setTimeout> | null = null;
-  private resultEmittedAt = 0;
-
-  private rank = 0;
-  private stats = { benar: 0, dijawab: 0, totalMs: 0 };
+  private resultEmittedForId: string | null = null;
+  private finishedEmitted = false;
+  private previousRank = 0;
+  private currentRank = 0;
 
   on(event: string, handler: (data: any) => void) {
     return this.bus.on(event, handler);
@@ -77,52 +50,80 @@ class CmsArenaEngine implements ArenaEngine {
 
   async joinRoom(payload: RoomJoinPayload): Promise<JoinResult> {
     this.reset();
-    const kodeRuang = payload.code.replace(/\s+/g, '');
-    const maskot: MaskotId = isMaskotId(payload.maskot) ? payload.maskot : pilihMaskotAcak();
-    let res: JoinResponseBody;
+    const kodeRoom = payload.code.replace(/\s+/g, '');
+    const maskot = isMaskotId(payload.maskot) ? payload.maskot : pilihMaskotAcak();
+
+    let res: MobileSesiGabungResponse;
     try {
-      // Usulan v0.8: siswa dikenali dari token akun (Authorization), bukan siswaId/NIS.
-      res = await http.post<JoinResponseBody>('/sesi/join', { kodeRuang, maskot });
+      res = await http.post<MobileSesiGabungResponse>('/mobile/sesi/gabung', { kodeRoom });
     } catch (err) {
       return this.gagal(err);
     }
 
-    const room = sesiKeRoom(res.sesi);
-    if (room.template !== 'speed_clash') {
-      return this.gagal({
-        reason: 'unsupported',
-        message:
-          room.template === 'territory_grid'
-            ? 'Mode Territory Grid lewat server belum tersedia di aplikasi ini. Ikuti dari smartboard dulu ya.'
-            : 'Mode Coin Wager belum tersedia di aplikasi ini.',
-      });
-    }
-
-    this.room = room;
-    this.me = {
-      id: String(res.siswa.id),
-      nickname: res.siswa.nama,
-      avatarColor: warnaUntuk(maskot, res.siswa.nama),
-      maskot,
-      points: 0,
-      connected: true,
+    const template = res.sesi.template === 'rebut_sawah' ? 'territory_grid' : 'speed_clash';
+    const room: Room = {
+      code: formatKodeRuang(res.sesi.kodeRoom),
+      mode: res.sesi.template === 'rebut_sawah' ? 'territory' : 'speed',
+      title: res.sesi.nama,
+      subject: res.sesi.kuisJudul,
+      chapter: `${res.sesi.jumlahSoal} soal`,
+      teacherName: res.sesi.mode === 'arena' ? 'Mode Arena' : 'Mode Latihan',
+      status: res.sesi.status === 'selesai' ? 'finished' : 'lobby',
+      playerCount: 1,
+      sesiId: res.sesi.id,
+      template,
+      isSessionActive: res.sesi.status === 'berlangsung',
+      isRestOnly: true,
     };
 
-    // token sesi hanya untuk socket; REST tetap memakai token akun siswa
-    this.sambungSocket(res.token, res.sesi.id);
+    const nama = payload.nickname || 'Siswa';
+    const me: Player = {
+      id: payload.playerId || `tim-${res.peserta.tim}`,
+      nickname: nama,
+      avatarColor: warnaUntuk(maskot, nama),
+      maskot,
+      points: res.peserta.poin,
+      connected: true,
+      teamId: res.peserta.tim,
+    };
 
-    this.bus.emit('room:joined', { room, me: this.me });
+    this.room = room;
+    this.me = me;
+
+    this.bus.emit('room:joined', { room: this.room, me: this.me });
+    this.bus.emit('room:state', { room: this.room, players: [this.me] });
+
+    this.mulaiPolling(res.sesi.id);
     return { ok: true, room };
   }
 
   submitAnswer(payload: AnswerSubmitPayload) {
-    if (!this.question || this.submitted || !this.socket) return;
+    if (!this.room?.sesiId || !this.question || this.submitted) return;
     this.submitted = { key: payload.key, ms: payload.answeredInMs };
-    if (payload.key == null) return; // waktu habis: tidak ada yang dikirim
-    const opsi = Array.isArray(payload.key)
-      ? bentukJawaban('pilihan_ganda_kompleks', payload.key)
-      : payload.key;
-    this.socket.emit('jawaban:submit', { soalId: Number(payload.questionId), opsi });
+    if (payload.key == null && !payload.isian) return;
+
+    const soalId = Number(payload.questionId);
+    const waktuMs = Math.max(0, Math.round(payload.answeredInMs));
+
+    const body: Record<string, unknown> = { soalId, waktuMs };
+    if (this.question.isIsian) {
+      body.isian = String(payload.isian ?? '').trim();
+    } else if (typeof payload.key === 'string') {
+      const huruf = payload.key as AnswerKey;
+      const opsiId = this.question.apiOpsiIdByKey?.[huruf];
+      if (opsiId) body.opsiId = opsiId;
+      else body.huruf = huruf;
+    }
+
+    http
+      .post(`/mobile/sesi/${this.room.sesiId}/jawab`, body)
+      .catch((err) => {
+        if (err instanceof ApiError && err.status === 409) return;
+        this.bus.emit('room:error', {
+          reason: 'network',
+          message: err instanceof Error ? err.message : 'Gagal mengirim jawaban.',
+        });
+      });
   }
 
   leaveRoom() {
@@ -130,6 +131,130 @@ class CmsArenaEngine implements ArenaEngine {
   }
 
   // ---------- internal ----------
+
+  private mulaiPolling(sesiId: number) {
+    const tarik = () => {
+      if (!this.room || this.room.sesiId !== sesiId) return;
+      http
+        .get<MobileSesiStatusResponse>(`/mobile/sesi/${sesiId}/status`)
+        .then((res) => this.prosesStatus(res))
+        .catch(() => {
+          // Abaikan error sementara saat polling
+        });
+    };
+    tarik();
+    this.pollTimer = setInterval(tarik, POLL_MS);
+  }
+
+  private prosesStatus(res: MobileSesiStatusResponse) {
+    if (!this.room || !this.me) return;
+
+    const players: Player[] = res.peserta.map((p) => {
+      const isMe = this.me && (String(p.siswaId) === this.me.id || p.nama === this.me.nickname);
+      return {
+        id: String(p.siswaId),
+        nickname: p.nama,
+        avatarColor: warnaUntuk(isMe ? this.me?.maskot : null, p.nama),
+        maskot: isMe ? this.me?.maskot : undefined,
+        points: p.poin,
+        connected: true,
+        teamId: p.tim,
+      };
+    });
+
+    const myIdx = players.findIndex((p) => p.id === this.me!.id || p.nickname === this.me!.nickname);
+    if (myIdx >= 0) {
+      this.previousRank = this.currentRank;
+      this.currentRank = myIdx + 1;
+      this.me = { ...this.me, id: players[myIdx].id, points: players[myIdx].points, teamId: players[myIdx].teamId };
+    }
+
+    this.room = {
+      ...this.room,
+      playerCount: players.length || 1,
+      isSessionActive: res.sesi.status === 'berlangsung',
+      status:
+        res.sesi.status === 'selesai'
+          ? 'finished'
+          : res.sesi.status === 'berlangsung'
+            ? res.tampilJawaban
+              ? 'reveal'
+              : 'question'
+            : 'lobby',
+    };
+    this.bus.emit('room:state', { room: this.room, players: players.length ? players : [this.me] });
+
+    if (res.sesi.status === 'selesai' && !this.finishedEmitted) {
+      this.finishedEmitted = true;
+      this.hentikanPolling();
+      const total = res.total || res.ringkasanSaya.dijawab;
+      const benar = res.ringkasanSaya.benar;
+      this.bus.emit('room:finished', {
+        podium: players.slice(0, 3),
+        me: this.me,
+        summary: {
+          correctCount: benar,
+          totalQuestions: total,
+          accuracyPercent: total > 0 ? Math.round((benar / total) * 100) : 0,
+          averageTimeSeconds: Math.round((res.ringkasanSaya.rataMs || 0) / 1000),
+          totalPoints: this.me.points,
+          rank: this.currentRank,
+        },
+      });
+      return;
+    }
+
+    if (res.sesi.status === 'berlangsung' && res.soal) {
+      const soalIdStr = String(res.soal.id);
+      if (this.question?.id !== soalIdStr) {
+        const apiOpsiIdByKey: Partial<Record<AnswerKey, number>> = {};
+        const options = res.soal.opsi.map((o) => {
+          apiOpsiIdByKey[o.huruf] = o.id;
+          return { key: o.huruf, label: o.teks };
+        });
+
+        const liveQ: LiveQuestion = {
+          id: soalIdStr,
+          index: res.indeks + 1,
+          total: res.total,
+          question: res.soal.teks,
+          type: res.soal.tipe === 'benar_salah' ? 'benar_salah' : 'pilihan_ganda',
+          levelBloom: res.soal.bloom,
+          durationSeconds: res.soal.durasiDetik,
+          options,
+          basePoints: 20,
+          startedAt: res.mulaiSoalAt,
+          serverNow: res.serverNow,
+          isIsian: res.soal.tipe === 'isian',
+          apiOpsiIdByKey,
+        };
+        this.question = liveQ;
+        this.submitted = res.sudahDijawab ? { key: null, ms: 0 } : null;
+        this.resultEmittedForId = null;
+        this.bus.emit('question:show', liveQ);
+      }
+
+      if (res.tampilJawaban && res.reveal && this.resultEmittedForId !== soalIdStr) {
+        this.resultEmittedForId = soalIdStr;
+        const rev = res.reveal;
+        const result: LiveAnswerResult = {
+          questionId: soalIdStr,
+          selectedKey: (rev.pilihanSaya as AnswerKey | null) ?? (this.submitted?.key as AnswerKey | null) ?? null,
+          isCorrect: rev.benar,
+          correctKey: rev.kunciHuruf ?? 'A',
+          correctKeyText: rev.kunciTeks,
+          earnedPoints: rev.poin,
+          timeSpentSeconds: Math.max(1, Math.round((this.submitted?.ms ?? 1000) / 1000)),
+          totalPoints: this.me.points,
+          currentRank: this.currentRank,
+          previousRank: this.previousRank,
+          explanation: rev.pembahasan ?? '',
+          classStats: distribusiKePersen(rev.distribusi),
+        };
+        this.bus.emit('question:result', result);
+      }
+    }
+  }
 
   private gagal(err: unknown): JoinResult {
     if (err instanceof ApiError) {
@@ -153,150 +278,23 @@ class CmsArenaEngine implements ArenaEngine {
     return { ok: false, ...error };
   }
 
-  private sambungSocket(token: string, sesiId: number) {
-    const s = connectSocket(token);
-    this.socket = s;
-
-    s.on('connect', () => s.emit('siswa:join', { sesiId }));
-
-    s.on('sesi:pemain', ({ jumlah, pemain }) => {
-      if (!this.room) return;
-      this.room = { ...this.room, playerCount: jumlah };
-      this.bus.emit('room:state', { room: this.room, players: pemain.map(pemainKePlayer) });
-    });
-
-    s.on('soal:show', (p) => {
-      this.bersihkanTimer();
-      this.question = soalShowKeLiveQuestion(p);
-      this.submitted = null;
-      this.reveal = null;
-      this.hasil = null;
-      if (this.room) this.room = { ...this.room, status: 'question' };
-      this.bus.emit('question:show', this.question);
-    });
-
-    s.on('soal:reveal', (p) => {
-      if (!this.question || String(p.soalId) !== this.question.id) return;
-      this.reveal = p;
-      if (this.hasil) this.kirimHasil();
-      else this.hasilTimer = setTimeout(() => this.kirimHasil(), TUNGGU_HASIL);
-    });
-
-    s.on('jawaban:hasil', (p) => {
-      if (!this.question || String(p.soalId) !== this.question.id) return;
-      this.hasil = p;
-      if (this.reveal) this.kirimHasil();
-    });
-
-    s.on('leaderboard:update', ({ peringkat }) => {
-      this.perbaruiPeringkat(peringkat);
-      // beri waktu layar hasil tampil dulu
-      const sisa = Math.max(0, JEDA_HASIL_KE_PERINGKAT - (Date.now() - this.resultEmittedAt));
-      if (this.leaderboardTimer) clearTimeout(this.leaderboardTimer);
-      this.leaderboardTimer = setTimeout(() => {
-        if (!this.me) return;
-        this.bus.emit('leaderboard:show', { top: peringkat.map(peringkatKePlayer), me: this.me });
-      }, sisa);
-    });
-
-    s.on('sesi:end', ({ peringkat }) => {
-      this.bersihkanTimer();
-      this.perbaruiPeringkat(peringkat);
-      if (!this.me || !this.room) return;
-      this.room = { ...this.room, status: 'finished' };
-      const total = this.question?.total ?? this.stats.dijawab;
-      this.bus.emit('room:finished', {
-        podium: peringkat.slice(0, 3).map(peringkatKePlayer),
-        me: this.me,
-        summary: {
-          correctCount: this.stats.benar,
-          totalQuestions: total,
-          accuracyPercent: total > 0 ? Math.round((this.stats.benar / total) * 100) : 0,
-          averageTimeSeconds:
-            this.stats.dijawab > 0 ? Math.round(this.stats.totalMs / this.stats.dijawab / 1000) : 0,
-          totalPoints: this.me.points,
-          rank: this.rank,
-        },
-      });
-    });
-
-    s.on('error', ({ code, message }) => {
-      this.bus.emit('room:error', { reason: code, message });
-    });
-
-    s.on('disconnect', () => this.bus.emit('connection', 'reconnecting'));
-    s.io.on('reconnect', () => {
-      this.bus.emit('connection', 'connected');
-      s.emit('siswa:join', { sesiId });
-    });
-  }
-
-  private perbaruiPeringkat(peringkat: PeringkatItem[]) {
-    if (!this.me) return;
-    const idx = peringkat.findIndex((p) => String(p.id) === this.me!.id);
-    if (idx >= 0) {
-      this.rank = idx + 1;
-      this.me = { ...this.me, points: peringkat[idx].skor };
+  private hentikanPolling() {
+    if (this.pollTimer) {
+      clearInterval(this.pollTimer);
+      this.pollTimer = null;
     }
-  }
-
-  private kirimHasil() {
-    if (this.hasilTimer) clearTimeout(this.hasilTimer);
-    this.hasilTimer = null;
-    const q = this.question;
-    const r = this.reveal;
-    if (!q || !r || !this.me) return;
-
-    const h = this.hasil;
-    const benar = h?.benar ?? false;
-    const poin = h?.poin ?? 0;
-    const skorTotal = h?.skorTotal ?? this.me.points;
-    const ms = this.submitted?.ms ?? q.durationSeconds * 1000;
-
-    this.me = { ...this.me, points: skorTotal };
-    if (this.submitted?.key != null) {
-      this.stats.dijawab += 1;
-      this.stats.totalMs += ms;
-    }
-    if (benar) this.stats.benar += 1;
-
-    const result: LiveAnswerResult = {
-      questionId: q.id,
-      selectedKey: this.submitted?.key ?? null,
-      isCorrect: benar,
-      correctKey: Array.isArray(r.kunci) ? kunciSebagaiArray(r.kunci) : r.kunci,
-      earnedPoints: poin,
-      timeSpentSeconds: Math.max(1, Math.round(ms / 1000)),
-      totalPoints: skorTotal,
-      currentRank: this.rank,
-      previousRank: this.rank,
-      explanation: r.pembahasan,
-      classStats: distribusiKePersen(r.distribusi),
-    };
-    if (this.room) this.room = { ...this.room, status: 'reveal' };
-    this.resultEmittedAt = Date.now();
-    this.bus.emit('question:result', result);
-  }
-
-  private bersihkanTimer() {
-    if (this.hasilTimer) clearTimeout(this.hasilTimer);
-    if (this.leaderboardTimer) clearTimeout(this.leaderboardTimer);
-    this.hasilTimer = null;
-    this.leaderboardTimer = null;
   }
 
   private reset() {
-    this.bersihkanTimer();
-    disconnectSocket();
-    this.socket = null;
+    this.hentikanPolling();
     this.room = null;
     this.me = null;
     this.question = null;
     this.submitted = null;
-    this.reveal = null;
-    this.hasil = null;
-    this.rank = 0;
-    this.stats = { benar: 0, dijawab: 0, totalMs: 0 };
+    this.resultEmittedForId = null;
+    this.finishedEmitted = false;
+    this.previousRank = 0;
+    this.currentRank = 0;
   }
 }
 

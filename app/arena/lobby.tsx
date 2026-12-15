@@ -6,8 +6,10 @@ import { Alert, Animated, BackHandler, Pressable, ScrollView, StyleSheet, Text, 
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { MaskotAvatar } from '../../src/components/ui/MaskotAvatar';
 import { Eyebrow } from '../../src/components/ui/Typo';
+import { USE_MOCK } from '../../src/config/env';
 import { Colors, Fonts, Radius, Spacing } from '../../src/constants/theme';
 import { useArena } from '../../src/context/ArenaContext';
+import { getBerandaData } from '../../src/services/homeService';
 
 const NAMA_MODE: Record<string, string> = {
   speed_clash: 'Speed Clash',
@@ -19,6 +21,31 @@ export default function ArenaLobbyScreen() {
   const router = useRouter();
   const { room, me, players, leaveRoom } = useArena();
   const [pulse] = useState(() => new Animated.Value(1));
+  const isRestOnly = room?.isRestOnly ?? !USE_MOCK;
+  const [berlangsungLive, setBerlangsungLive] = useState(Boolean(room?.isSessionActive));
+
+  useEffect(() => {
+    if (!isRestOnly) return;
+    let aktif = true;
+    const rawCode = room?.code.replace(/\s+/g, '') ?? '';
+    const cek = () => {
+      getBerandaData()
+        .then((b) => {
+          if (!aktif) return;
+          const ketemu = b.sesiBerlangsung.some(
+            (s) => (room?.sesiId && s.id === room.sesiId) || (rawCode && s.kodeRoom === rawCode),
+          );
+          if (ketemu) setBerlangsungLive(true);
+        })
+        .catch(() => {});
+    };
+    cek();
+    const id = setInterval(cek, 5000);
+    return () => {
+      aktif = false;
+      clearInterval(id);
+    };
+  }, [isRestOnly, room?.code, room?.sesiId]);
 
   useEffect(() => {
     const loop = Animated.loop(
@@ -91,8 +118,18 @@ export default function ArenaLobbyScreen() {
         <View style={styles.waiting}>
           <Animated.View style={[styles.waitingDot, { opacity: pulse }]} />
           <View style={styles.waitingBody}>
-            <Text style={styles.waitingTitle}>Menunggu guru menekan Mulai</Text>
-            <Text style={styles.waitingSub}>Soal pertama akan muncul di HP dan smartboard bersamaan.</Text>
+            <Text style={styles.waitingTitle}>
+              {room?.isSessionActive || berlangsungLive
+                ? 'Sesi sedang berlangsung di smartboard'
+                : isRestOnly
+                  ? 'Kamu sudah bergabung ke sesi'
+                  : 'Menunggu guru menekan Mulai'}
+            </Text>
+            <Text style={styles.waitingSub}>
+              {isRestOnly
+                ? `Kamu tercatat sebagai peserta${me?.teamId ? ` (Tim ${me.teamId})` : ''}. Ikuti soal yang ditampilkan guru di layar smartboard.`
+                : 'Soal pertama akan muncul di HP dan smartboard bersamaan.'}
+            </Text>
           </View>
         </View>
 

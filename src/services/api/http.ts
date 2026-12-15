@@ -1,10 +1,12 @@
 /**
- * Klien REST untuk Dolan-cms (docs/API.md §1).
- * - Sukses: `{ data }` (list: `{ data, meta }`)
- * - Error : `{ message, errors? }` dengan status 400/401/403/404/409/500
+ * Klien REST untuk DOLAN API (docs/API.md).
+ * - Sukses: `{ data, pesan }`
+ * - Error : `{ data: null, pesan, message?, errors? }` dengan status 400/401/403/404/409/500
  */
 import { API_URL } from '../../config/env';
 import type { ApiErrorBody } from '../../types/api';
+
+const REQUEST_TIMEOUT_MS = 12_000;
 
 export class ApiError extends Error {
   readonly status: number;
@@ -19,14 +21,20 @@ export class ApiError extends Error {
 }
 
 let authToken: string | null = null;
+/** Estimasi selisih jam server - jam HP (ms), diperbarui dari header HTTP `Date`. */
+let serverClockOffsetMs = 0;
 
-/** Token siswa (`siswaToken`) dari `POST /sesi/join`. */
+/** Token akun siswa (`siswaToken`) dari daftar/masuk. */
 export function setAuthToken(token: string | null) {
   authToken = token;
 }
 
 export function getAuthToken() {
   return authToken;
+}
+
+export function getServerClockOffsetMs() {
+  return serverClockOffsetMs;
 }
 
 type Method = 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
@@ -38,23 +46,56 @@ async function request<T>(method: Method, path: string, body?: unknown): Promise
   if (body !== undefined) headers['Content-Type'] = 'application/json';
   if (authToken) headers.Authorization = `Bearer ${authToken}`;
 
+  const controller = new AbortController();
+  const timeoutId = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
+
   let res: Response;
   try {
     res = await fetch(`${API_URL}${path}`, {
       method,
       headers,
       body: body !== undefined ? JSON.stringify(body) : undefined,
+      signal: controller.signal,
     });
-  } catch {
-    throw new ApiError(0, 'Tidak bisa terhubung ke server. Pastikan HP satu jaringan dengan server kelas.');
+  } catch (err) {
+    const isAbort = err instanceof Error && err.name === 'AbortError';
+    throw new ApiError(
+      0,
+      isAbort
+        ? 'Koneksi ke server melebihi batas waktu. Coba lagi.'
+        : 'Tidak bisa terhubung ke server. Pastikan HP satu jaringan dengan server kelas.',
+    );
+  } finally {
+    clearTimeout(timeoutId);
   }
 
-  const json = (await res.json().catch(() => null)) as ({ data: T } & Partial<ApiErrorBody>) | null;
+  const dateHeader = res.headers?.get?.('date');
+  if (dateHeader) {
+    const serverMs = Date.parse(dateHeader);
+    if (Number.isFinite(serverMs)) {
+      serverClockOffsetMs = serverMs - Date.now();
+    }
+  }
+
+  if (res.status === 204) {
+    return undefined as T;
+  }
+
+  const json = (await res.json().catch(() => null)) as
+    | ({ data: T; pesan?: string } & Partial<ApiErrorBody>)
+    | null;
 
   if (!res.ok) {
-    throw new ApiError(res.status, json?.message || `Permintaan gagal (${res.status}).`, json?.errors);
+    throw new ApiError(
+      res.status,
+      json?.pesan || json?.message || `Permintaan gagal (${res.status}).`,
+      json?.errors,
+    );
   }
-  return (json?.data ?? (undefined as unknown)) as T;
+  if (!json) {
+    throw new ApiError(0, 'Respons server tidak valid. Pastikan alamat server benar.');
+  }
+  return json.data;
 }
 
 export const http = {

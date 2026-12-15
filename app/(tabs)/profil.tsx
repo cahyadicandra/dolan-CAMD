@@ -11,10 +11,14 @@ import {
   View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { Petak } from '../../src/components/ui/Petak';
 import { Eyebrow } from '../../src/components/ui/Typo';
 import { useAuth } from '../../src/context/AuthContext';
 import { Colors, Radius, Shadows, Spacing, Fonts, Palette } from '../../src/constants/theme';
+import { getTeamById } from '../../src/data/teams';
 import { ProfileAvatar } from '../../src/features/profile/components/ProfileAvatar';
+import { USE_MOCK } from '../../src/config/env';
+import { getBerandaData, getProfileStats } from '../../src/services/homeService';
 import {
   getBadges,
   getGameHistory,
@@ -29,6 +33,7 @@ export default function ProfilScreen() {
   const router = useRouter();
   const { akun, keluar } = useAuth();
   const kelas = akun?.kelas ?? null;
+  const timSaya = getTeamById(akun?.tim);
   const [profile, setProfile] = useState<EditableStudentProfile | null>(null);
   const [badges, setBadges] = useState<BadgeItem[]>([]);
   const [history, setHistory] = useState<GameHistoryItem[]>([]);
@@ -36,14 +41,38 @@ export default function ProfilScreen() {
   const loadProfileData = useCallback(async () => {
     // pastikan profil sudah memakai akun terbaru sebelum dibaca
     sinkronkanAkun(akun);
-    const [p, b, h] = await Promise.all([
+    const [p, b, h, stats, beranda] = await Promise.all([
       getStudentProfile(),
       getBadges(),
       getGameHistory(),
+      USE_MOCK ? Promise.resolve(null) : getProfileStats().catch(() => null),
+      USE_MOCK ? Promise.resolve(null) : getBerandaData().catch(() => null),
     ]);
-    setProfile(p);
+    if (stats) {
+      setProfile({
+        ...p,
+        weeklyPoints: stats.weeklyPoints,
+        classRank: stats.classRank,
+        accuracyPercent: stats.accuracyPercent,
+        totalGames: (beranda?.statistik.latihanSelesai ?? 0) + (beranda?.statistik.sesiDiikuti ?? 0),
+      });
+    } else {
+      setProfile(p);
+    }
     setBadges(b);
-    setHistory(h);
+    if (beranda) {
+      setHistory(
+        beranda.latihanTerakhir.map((l) => ({
+          id: String(l.percobaanId),
+          dateLabel: l.selesaiAt ?? l.mulaiAt,
+          mode: 'Latihan Mandiri',
+          title: l.kuisJudul,
+          points: l.skor ?? 0,
+        })),
+      );
+    } else {
+      setHistory(h);
+    }
   }, [akun]);
 
   useFocusEffect(
@@ -93,7 +122,7 @@ export default function ProfilScreen() {
         showsVerticalScrollIndicator={false}
       >
         {/* Header profil */}
-        <View style={styles.header}>
+        <View style={[styles.header, { borderLeftWidth: 3, borderLeftColor: profile.cardAccentColor, paddingLeft: Spacing.md }]}>
           <View style={styles.headerRow}>
             <ProfileAvatar
               initials={profile.initials}
@@ -108,7 +137,9 @@ export default function ProfilScreen() {
                 {kelas ? `${kelas.nama} · ${kelas.sekolah.nama}` : 'Belum gabung kelas'}
               </Eyebrow>
               <Text style={styles.nickname}>{profile.nickname}</Text>
-              <Text style={styles.fullName}>{akun?.email ?? profile.fullName}</Text>
+              <Text style={styles.fullName}>
+                {profile.fullName || akun?.email}
+              </Text>
             </View>
           </View>
 
@@ -208,9 +239,9 @@ export default function ProfilScreen() {
           </View>
         </View>
 
-        {/* Kelas & sekolah (dari QR guru) */}
+        {/* Kelas & tim */}
         <View style={styles.section}>
-          <Text style={styles.sectionTitle}>Kelas</Text>
+          <Text style={styles.sectionTitle}>Kelas & Tim</Text>
           <Pressable
             onPress={() => router.push('/kelas/gabung' as never)}
             style={({ pressed }) => [styles.historyRow, pressed && styles.pressed]}
@@ -223,6 +254,30 @@ export default function ProfilScreen() {
             </View>
             <Text style={styles.kelasAction}>{kelas ? 'Kelola' : 'Gabung'}</Text>
           </Pressable>
+
+          {kelas ? (
+            <Pressable
+              onPress={() => router.push('/tim' as never)}
+              style={({ pressed }) => [styles.historyRow, styles.teamRow, pressed && styles.pressed]}
+            >
+              {timSaya ? (
+                <Petak color={timSaya.warna} radius={9} depth={3} style={styles.teamTile}>
+                  <Text style={styles.teamTileLetter}>{timSaya.id}</Text>
+                </Petak>
+              ) : null}
+              <View style={styles.historyBody}>
+                <Text style={styles.historyTitle}>
+                  {timSaya ? `Tim ${timSaya.nama}` : 'Belum gabung tim'}
+                </Text>
+                <Text style={styles.historyMeta}>
+                  {timSaya
+                    ? `Tim Rebut Sawah · ${kelas.nama}`
+                    : 'Pilih tim di kelasmu untuk Rebut Sawah & peringkat tim'}
+                </Text>
+              </View>
+              <Text style={styles.kelasAction}>{timSaya ? 'Lihat' : 'Gabung'}</Text>
+            </Pressable>
+          ) : null}
         </View>
 
         {/* Pengaturan */}
@@ -544,5 +599,19 @@ const styles = StyleSheet.create({
     fontFamily: Fonts.bodyBold,
     fontSize: 14,
     color: Colors.primary,
+  },
+  teamRow: {
+    gap: Spacing.md,
+  },
+  teamTile: {
+    width: 34,
+    height: 36,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  teamTileLetter: {
+    fontFamily: Fonts.display,
+    fontSize: 16,
+    color: Palette.ink,
   },
 });

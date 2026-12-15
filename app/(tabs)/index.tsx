@@ -1,7 +1,7 @@
 import { Ionicons } from '@expo/vector-icons';
 import { useFocusEffect, useRouter } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useMemo, useState } from 'react';
 import {
   AppState,
   Pressable,
@@ -35,24 +35,21 @@ export default function BerandaScreen() {
   const kelas = akun?.kelas ?? null;
   const [refreshing, setRefreshing] = useState(false);
 
-  // Refresh data saat layar kembali fokus (mis. setelah membaca notifikasi)
+  // Refresh data saat layar fokus & polling sesi live hanya saat fokus + sudah gabung kelas
   useFocusEffect(
     useCallback(() => {
       refresh();
-    }, [refresh]),
+      if (!kelas) return;
+      const intervalId = setInterval(() => refreshLiveSessions(), 10000);
+      const subscription = AppState.addEventListener('change', (nextState) => {
+        if (nextState === 'active') refreshLiveSessions();
+      });
+      return () => {
+        clearInterval(intervalId);
+        subscription.remove();
+      };
+    }, [refresh, refreshLiveSessions, kelas]),
   );
-
-  // Polling jumlah siswa sesi live tiap 10 detik & saat app kembali aktif
-  useEffect(() => {
-    const intervalId = setInterval(() => refreshLiveSessions(), 10000);
-    const subscription = AppState.addEventListener('change', (nextState) => {
-      if (nextState === 'active') refreshLiveSessions();
-    });
-    return () => {
-      clearInterval(intervalId);
-      subscription.remove();
-    };
-  }, [refreshLiveSessions]);
 
   const handleRefresh = useCallback(async () => {
     setRefreshing(true);

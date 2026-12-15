@@ -55,19 +55,33 @@ export default function NotifikasiScreen() {
   const [items, setItems] = useState<NotificationItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
+  const [markingAll, setMarkingAll] = useState(false);
 
   const loadNotifications = useCallback(async () => {
     try {
       const list = await getNotifications();
       setItems(list);
+    } catch {
+      // Pertahankan daftar yang ada jika gagal memuat
     } finally {
       setLoading(false);
     }
   }, []);
 
   useEffect(() => {
-    loadNotifications();
-  }, [loadNotifications]);
+    let aktif = true;
+    getNotifications()
+      .then((list) => {
+        if (aktif) setItems(list);
+      })
+      .catch(() => {})
+      .finally(() => {
+        if (aktif) setLoading(false);
+      });
+    return () => {
+      aktif = false;
+    };
+  }, []);
 
   const handleRefresh = useCallback(async () => {
     setRefreshing(true);
@@ -77,10 +91,10 @@ export default function NotifikasiScreen() {
 
   const handlePressItem = async (item: NotificationItem) => {
     if (!item.isRead) {
-      await markNotificationRead(item.id);
       setItems((prev) =>
         prev.map((n) => (n.id === item.id ? { ...n, isRead: true } : n)),
       );
+      markNotificationRead(item.id).catch(() => {});
     }
 
     if (item.type === 'live_session' && item.roomCode) {
@@ -88,13 +102,25 @@ export default function NotifikasiScreen() {
         pathname: '/arena/join',
         params: { code: item.roomCode },
       });
+    } else if (item.type === 'rank_up') {
+      router.replace('/(tabs)/peringkat');
+    } else if (item.type === 'badge_unlocked') {
+      router.replace('/(tabs)/profil');
     }
   };
 
   const handleMarkAllRead = async () => {
-    const unread = items.filter((n) => !n.isRead);
-    await Promise.all(unread.map((n) => markNotificationRead(n.id)));
-    setItems((prev) => prev.map((n) => ({ ...n, isRead: true })));
+    if (markingAll) return;
+    setMarkingAll(true);
+    try {
+      const unread = items.filter((n) => !n.isRead);
+      await Promise.all(unread.map((n) => markNotificationRead(n.id)));
+      setItems((prev) => prev.map((n) => ({ ...n, isRead: true })));
+    } catch {
+      // Abaikan agar UI tidak crash
+    } finally {
+      setMarkingAll(false);
+    }
   };
 
   const hasUnread = items.some((n) => !n.isRead);
@@ -108,8 +134,8 @@ export default function NotifikasiScreen() {
         </Pressable>
         <Text style={styles.topBarTitle}>Notifikasi</Text>
         {hasUnread ? (
-          <Pressable onPress={handleMarkAllRead}>
-            <Text style={styles.markAllText}>Baca semua</Text>
+          <Pressable disabled={markingAll} onPress={handleMarkAllRead}>
+            <Text style={[styles.markAllText, markingAll && { opacity: 0.45 }]}>Baca semua</Text>
           </Pressable>
         ) : (
           <View style={styles.spacer} />
