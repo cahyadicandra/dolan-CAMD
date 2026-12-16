@@ -191,6 +191,10 @@ export default function JoinArenaScreen() {
                 errorMessage && styles.inputErrorBorder,
               ]}
             />
+            
+            <Text style={styles.fieldHint}>
+              Lihat kode 6 digit di layar smartboard guru.
+            </Text>
           </View>
 
           {/* Tombol Scan QR */}
@@ -238,7 +242,7 @@ export default function JoinArenaScreen() {
           {loading ? (
             <ActivityIndicator color={Colors.onPrimary} />
           ) : (
-            <Text style={styles.submitButtonText}>Masuk arena</Text>
+            <Text style={styles.submitButtonText}>Gabung sekarang</Text>
           )}
         </Pressable>
       </KeyboardAvoidingView>
